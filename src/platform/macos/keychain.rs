@@ -6,6 +6,16 @@ use core_foundation::string::CFString;
 use core_foundation::dictionary::CFDictionary;
 use std::ptr;
 
+static TEST_KEYCHAIN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>> = std::sync::OnceLock::new();
+
+fn test_keychain() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>> {
+    TEST_KEYCHAIN.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn use_mock_keychain() -> bool {
+    cfg!(test) || std::env::var("KIZUNA_USE_MOCK_KEYRING").is_ok()
+}
+
 /// Check if Keychain is available
 pub fn is_keychain_available() -> bool {
     // Keychain is always available on macOS
@@ -18,6 +28,11 @@ pub fn store_keychain_item(
     account: &str,
     password: &[u8],
 ) -> PlatformResult<()> {
+    if use_mock_keychain() {
+        let key = format!("{}:{}", service, account);
+        test_keychain().lock().unwrap().insert(key, password.to_vec());
+        return Ok(());
+    }
     use keyring::Entry;
     
     let entry = Entry::new(service, account)
@@ -35,6 +50,12 @@ pub fn retrieve_keychain_item(
     service: &str,
     account: &str,
 ) -> PlatformResult<Vec<u8>> {
+    if use_mock_keychain() {
+        let key = format!("{}:{}", service, account);
+        let map = test_keychain().lock().unwrap();
+        let data = map.get(&key).cloned().ok_or_else(|| PlatformError::IntegrationError("Not found in mock keychain".to_string()))?;
+        return Ok(data);
+    }
     use keyring::Entry;
     
     let entry = Entry::new(service, account)
@@ -51,12 +72,17 @@ pub fn delete_keychain_item(
     service: &str,
     account: &str,
 ) -> PlatformResult<()> {
+    if use_mock_keychain() {
+        let key = format!("{}:{}", service, account);
+        test_keychain().lock().unwrap().remove(&key);
+        return Ok(());
+    }
     use keyring::Entry;
     
     let entry = Entry::new(service, account)
         .map_err(|e| PlatformError::IntegrationError(format!("Keychain entry creation failed: {}", e)))?;
     
-    entry.delete_credential()
+    entry.delete_password()
         .map_err(|e| PlatformError::IntegrationError(format!("Failed to delete from Keychain: {}", e)))?;
     
     Ok(())
@@ -67,6 +93,10 @@ pub fn keychain_item_exists(
     service: &str,
     account: &str,
 ) -> bool {
+    if use_mock_keychain() {
+        let key = format!("{}:{}", service, account);
+        return test_keychain().lock().unwrap().contains_key(&key);
+    }
     use keyring::Entry;
     
     if let Ok(entry) = Entry::new(service, account) {

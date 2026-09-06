@@ -580,7 +580,7 @@ impl NotificationBackend for WindowsNotificationBackend {
         
         // Show notification
         notification.show()
-            .map_err(|e| ClipboardError::platform("windows", format!("Failed to show notification: {}", e)))?;
+            .map_err(|e| ClipboardError::platform(format!("windows: Failed to show notification: {}", e)))?;
         
         Ok(())
     }
@@ -672,7 +672,7 @@ impl NotificationBackend for MacOSNotificationBackend {
         
         // Show notification
         notification.show()
-            .map_err(|e| ClipboardError::platform("macos", format!("Failed to show notification: {}", e)))?;
+            .map_err(|e| ClipboardError::platform(format!("macos: Failed to show notification: {}", e)))?;
         
         Ok(())
     }

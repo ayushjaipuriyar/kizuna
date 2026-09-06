@@ -4,6 +4,7 @@ use crate::platform::{PlatformResult, PlatformError};
 use cocoa::base::{id, nil};
 use cocoa::foundation::NSAutoreleasePool;
 use objc::runtime::Object;
+use objc::{sel, sel_impl, msg_send, class};
 use std::sync::Once;
 
 static COCOA_INIT: Once = Once::new();
@@ -22,8 +23,8 @@ pub fn initialize_cocoa() -> PlatformResult<()> {
 /// Get the shared NSApplication instance
 pub fn get_shared_application() -> PlatformResult<id> {
     unsafe {
-        let app_class = objc::class!(NSApplication);
-        let app: id = objc::msg_send![app_class, sharedApplication];
+        let app_class = class!(NSApplication);
+        let app: id = msg_send![app_class, sharedApplication];
         
         if app == nil {
             return Err(PlatformError::IntegrationError(
@@ -39,7 +40,7 @@ pub fn get_shared_application() -> PlatformResult<id> {
 pub fn activate_application() -> PlatformResult<()> {
     unsafe {
         let app = get_shared_application()?;
-        let _: () = objc::msg_send![app, activateIgnoringOtherApps: true];
+        let _: () = msg_send![app, activateIgnoringOtherApps: true];
     }
     Ok(())
 }
