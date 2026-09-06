@@ -1324,3 +1324,366 @@ impl UnifiedConfigManager {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::types::{CLIConfig, ConfigProfile, OutputFormat, ColorMode};
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    #[test]
+    fn test_toml_parser_serializes_default_config() {
+        let config = TOMLConfigParser::create_default();
+        let parser = TOMLConfigParser::new(Some(PathBuf::from("/tmp/test_serialize_default.toml"))).unwrap();
+        let toml_str = parser.serialize_toml(&config).unwrap();
+        assert!(!toml_str.is_empty());
+        assert!(toml_str.contains("output_format"));
+        assert!(toml_str.contains("color_mode"));
+        assert!(toml_str.contains("transfer_settings"));
+        assert!(toml_str.contains("stream_settings"));
+        // round-trip deserialize
+        let parsed = parser.parse_toml(&toml_str).unwrap();
+        assert_eq!(parsed.output_format, config.output_format);
+        assert_eq!(parsed.color_mode, config.color_mode);
+        assert_eq!(parsed.transfer_settings.compression, config.transfer_settings.compression);
+        assert_eq!(parsed.stream_settings.default_quality, config.stream_settings.default_quality);
+    }
+
+    #[test]
+    fn test_toml_parser_deserializes_valid_toml() {
+        let parser = TOMLConfigParser::new(Some(PathBuf::from("/tmp/test_deserialize.toml"))).unwrap();
+        let toml_str = r#"output_format = "json"
+color_mode = "never"
+
+[transfer_settings]
+compression = false
+encryption = true
+auto_accept_trusted = false
+
+[stream_settings]
+default_quality = "high"
+auto_record = true
+
+[profiles]
+"#;
+        let config = parser.parse_toml(toml_str).unwrap();
+        assert_eq!(config.output_format, OutputFormat::JSON);
+        assert_eq!(config.color_mode, ColorMode::Never);
+        assert!(!config.transfer_settings.compression);
+        assert!(config.transfer_settings.encryption);
+        assert_eq!(config.stream_settings.default_quality, "high");
+        assert!(config.stream_settings.auto_record);
+    }
+
+    #[test]
+    fn test_toml_parser_rejects_invalid_toml() {
+        let parser = TOMLConfigParser::new(Some(PathBuf::from("/tmp/test_reject.toml"))).unwrap();
+        let invalid = "::: not valid toml ::: [[[[";
+        let result = parser.parse_toml(invalid);
+        assert!(result.is_err());
+        let err_msg = format!("{}", result.unwrap_err());
+        assert!(err_msg.contains("Failed to parse TOML"));
+
+        let invalid2 = r#"output_format = "invalid_format"
+color_mode = "auto"
+[transfer_settings]
+compression = true
+"#;
+        // This TOML is syntactically valid but missing required fields like stream_settings/profiles,
+        // so parse should fail due to missing fields
+        let result2 = parser.parse_toml(invalid2);
+        assert!(result2.is_err());
+    }
+
+    #[test]
+    fn test_profile_manager_add_and_get() {
+        let config = CLIConfig::default();
+        let mut manager = ProfileManager::new(config);
+
+        let mut settings = HashMap::new();
+        settings.insert("compression".to_string(), serde_json::Value::Bool(false));
+        settings.insert("output_format".to_string(), serde_json::Value::String("json".to_string()));
+
+        let profile = ConfigProfile {
+            name: "test".to_string(),
+            description: "Test profile".to_string(),
+            settings,
+        };
+
+        manager.add_profile(profile.clone()).unwrap();
+        let retrieved = manager.get_profile("test").unwrap();
+        assert_eq!(retrieved.name, "test");
+        assert_eq!(retrieved.description, "Test profile");
+        assert_eq!(retrieved.settings.get("compression"), Some(&serde_json::Value::Bool(false)));
+
+        // Adding duplicate should fail
+        let dup = manager.add_profile(profile);
+        assert!(dup.is_err());
+    }
+
+    #[test]
+    fn test_profile_manager_remove_profile() {
+        let config = CLIConfig::default();
+        let mut manager = ProfileManager::new(config);
+
+        let profile = ConfigProfile {
+            name: "to_remove".to_string(),
+            description: "To be removed".to_string(),
+            settings: HashMap::new(),
+        };
+        manager.add_profile(profile).unwrap();
+        assert!(manager.get_profile("to_remove").is_ok());
+
+        let removed = manager.remove_profile("to_remove").unwrap();
+        assert_eq!(removed.name, "to_remove");
+        assert!(manager.get_profile("to_remove").is_err());
+        assert!(manager.list_profiles().is_empty());
+
+        // Removing non-existent should fail
+        let err = manager.remove_profile("nonexistent");
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_profile_manager_inheritance() {
+        let config = CLIConfig::default();
+        let mut manager = ProfileManager::new(config);
+
+        let mut parent_settings = HashMap::new();
+        parent_settings.insert("compression".to_string(), serde_json::Value::Bool(true));
+        parent_settings.insert("encryption".to_string(), serde_json::Value::Bool(true));
+        parent_settings.insert("output_format".to_string(), serde_json::Value::String("table".to_string()));
+
+        let parent = ConfigProfile {
+            name: "base".to_string(),
+            description: "Base profile".to_string(),
+            settings: parent_settings,
+        };
+        manager.add_profile(parent).unwrap();
+
+        let mut child_settings = HashMap::new();
+        child_settings.insert("parent".to_string(), serde_json::Value::String("base".to_string()));
+        child_settings.insert("output_format".to_string(), serde_json::Value::String("json".to_string()));
+
+        let child = ConfigProfile {
+            name: "child".to_string(),
+            description: "Child profile".to_string(),
+            settings: child_settings,
+        };
+        manager.add_profile(child).unwrap();
+
+        let inherited = manager.resolve_inheritance("child").unwrap();
+        // Should have parent's compression/encryption
+        assert!(inherited.transfer_settings.compression);
+        assert!(inherited.transfer_settings.encryption);
+        // Child overrides output_format
+        assert_eq!(inherited.output_format, OutputFormat::JSON);
+
+        // No parent case: just apply profile
+        let direct = manager.resolve_inheritance("base").unwrap();
+        assert_eq!(direct.output_format, OutputFormat::Table);
+    }
+
+    #[test]
+    fn test_profile_manager_detect_conflicts() {
+        let config = CLIConfig::default();
+        let mut manager = ProfileManager::new(config);
+
+        let mut s1 = HashMap::new();
+        s1.insert("compression".to_string(), serde_json::Value::Bool(true));
+        s1.insert("output_format".to_string(), serde_json::Value::String("json".to_string()));
+
+        let p1 = ConfigProfile {
+            name: "profile1".to_string(),
+            description: "Profile 1".to_string(),
+            settings: s1,
+        };
+
+        let mut s2 = HashMap::new();
+        s2.insert("compression".to_string(), serde_json::Value::Bool(false));
+        s2.insert("output_format".to_string(), serde_json::Value::String("table".to_string()));
+
+        let p2 = ConfigProfile {
+            name: "profile2".to_string(),
+            description: "Profile 2".to_string(),
+            settings: s2,
+        };
+
+        manager.add_profile(p1).unwrap();
+        manager.add_profile(p2).unwrap();
+
+        let conflicts = manager.detect_conflicts("profile1", "profile2").unwrap();
+        assert_eq!(conflicts.len(), 2);
+        assert!(conflicts.iter().any(|c| c.contains("compression")));
+        assert!(conflicts.iter().any(|c| c.contains("output_format")));
+
+        // No conflicts when profiles are similar
+        let mut s3 = HashMap::new();
+        s3.insert("compression".to_string(), serde_json::Value::Bool(true));
+        let p3 = ConfigProfile {
+            name: "profile3".to_string(),
+            description: "Profile 3".to_string(),
+            settings: s3,
+        };
+        let mut s4 = HashMap::new();
+        s4.insert("compression".to_string(), serde_json::Value::Bool(true));
+        let p4 = ConfigProfile {
+            name: "profile4".to_string(),
+            description: "Profile 4".to_string(),
+            settings: s4,
+        };
+        manager.add_profile(p3).unwrap();
+        manager.add_profile(p4).unwrap();
+        let no_conflicts = manager.detect_conflicts("profile3", "profile4").unwrap();
+        assert!(no_conflicts.is_empty());
+    }
+
+    #[test]
+    fn test_config_merger_cli_overrides_file() {
+        let mut config = CLIConfig::default();
+        config.output_format = OutputFormat::Table;
+        config.color_mode = ColorMode::Auto;
+
+        let merger = ConfigMerger::new(config);
+
+        let args = ParsedArgs {
+            output_format: Some("json".to_string()),
+            color_mode: Some("never".to_string()),
+            config_file: None,
+            profile: None,
+            default_peer: Some("my-laptop".to_string()),
+            compression: Some(false),
+            encryption: None,
+        };
+
+        let merged = merger.merge_with_precedence(args).unwrap();
+        assert_eq!(merged.config.output_format, OutputFormat::JSON);
+        assert_eq!(merged.config.color_mode, ColorMode::Never);
+        assert_eq!(merged.config.default_peer, Some("my-laptop".to_string()));
+        assert!(!merged.config.transfer_settings.compression);
+        assert!(!merged.overrides.is_empty());
+        assert!(merged.overrides.iter().any(|o| o.contains("output_format")));
+    }
+
+    #[test]
+    fn test_config_merger_profile_then_cli() {
+        let mut config = CLIConfig::default();
+        config.output_format = OutputFormat::Table;
+
+        let mut settings = HashMap::new();
+        settings.insert("output_format".to_string(), serde_json::Value::String("json".to_string()));
+        settings.insert("compression".to_string(), serde_json::Value::Bool(false));
+
+        let profile = ConfigProfile {
+            name: "work".to_string(),
+            description: "Work profile".to_string(),
+            settings,
+        };
+        config.profiles.insert("work".to_string(), profile);
+
+        let merger = ConfigMerger::new(config);
+
+        // Profile only, no CLI override for output_format -> should be json from profile
+        let args_profile_only = ParsedArgs {
+            profile: Some("work".to_string()),
+            ..Default::default()
+        };
+        let merged_profile = merger.merge_with_precedence(args_profile_only).unwrap();
+        assert_eq!(merged_profile.config.output_format, OutputFormat::JSON);
+        assert!(!merged_profile.config.transfer_settings.compression);
+
+        // Profile + CLI override -> CLI wins
+        let args_both = ParsedArgs {
+            profile: Some("work".to_string()),
+            output_format: Some("csv".to_string()),
+            ..Default::default()
+        };
+        let merged_both = merger.merge_with_precedence(args_both).unwrap();
+        assert_eq!(merged_both.config.output_format, OutputFormat::CSV);
+        // compression still from profile since CLI didn't override it
+        assert!(!merged_both.config.transfer_settings.compression);
+        assert!(merged_both.overrides.iter().any(|o| o.contains("Profile")));
+        assert!(merged_both.overrides.iter().any(|o| o.contains("CLI override")));
+    }
+
+    #[test]
+    fn test_runtime_validator_valid_config() {
+        let config = CLIConfig::default();
+        let result = RuntimeConfigValidator::validate_runtime(&config);
+        assert!(result.is_ok());
+
+        let validation = RuntimeConfigValidator::validate_with_suggestions(&config);
+        assert!(validation.is_valid());
+        assert!(validation.errors.is_empty());
+        assert!(!RuntimeConfigValidator::needs_migration(&config));
+    }
+
+    #[test]
+    fn test_runtime_validator_invalid_download_path() {
+        // Invalid stream quality should fail validation
+        let mut config = CLIConfig::default();
+        config.stream_settings.default_quality = "invalid_quality".to_string();
+        let result = RuntimeConfigValidator::validate_runtime(&config);
+        assert!(result.is_err());
+        let err_msg = format!("{}", result.unwrap_err());
+        assert!(err_msg.contains("default_quality") || err_msg.contains("Invalid stream quality"));
+
+        // TransferSettingsConfig should reject nonexistent download path
+        let config2 = CLIConfig::default();
+        let mut transfer_mgr = TransferSettingsConfig::new(config2);
+        let err = transfer_mgr.set_default_download_path(Some(PathBuf::from("/nonexistent_path_xyz_12345_invalid")));
+        assert!(err.is_err());
+
+        // validate_with_suggestions should produce warnings for nonexistent download path (warnings, not errors)
+        let mut config3 = CLIConfig::default();
+        config3.transfer_settings.default_download_path = Some(PathBuf::from("/nonexistent_path_xyz_12345_invalid"));
+        let validation = RuntimeConfigValidator::validate_with_suggestions(&config3);
+        // warnings for nonexistent path
+        assert!(!validation.warnings.is_empty());
+        assert!(validation.warnings.iter().any(|w| w.contains("Default download path does not exist")));
+        // but still valid (warnings don't make it invalid)
+        assert!(validation.is_valid());
+
+        // Invalid download path via StreamSettingsConfig recording_path
+        let config4 = CLIConfig::default();
+        let mut stream_mgr = StreamSettingsConfig::new(config4);
+        let err2 = stream_mgr.set_recording_path(Some(PathBuf::from("/nonexistent_recording_path_xyz")));
+        assert!(err2.is_err());
+    }
+
+    #[test]
+    fn test_unified_config_manager_access() {
+        let config = CLIConfig::default();
+        let manager = UnifiedConfigManager::new(config.clone());
+
+        // Access sub-managers
+        let peer_mgr = manager.default_peer();
+        assert!(!peer_mgr.has_default_peer());
+        assert_eq!(peer_mgr.get_default_peer(), None);
+
+        let transfer_mgr = manager.transfer_settings();
+        assert!(transfer_mgr.is_compression_enabled());
+        assert!(transfer_mgr.is_encryption_enabled());
+        assert_eq!(transfer_mgr.get_default_download_path(), None);
+
+        let stream_mgr = manager.stream_settings();
+        assert_eq!(stream_mgr.get_default_quality(), "medium");
+        assert!(!stream_mgr.is_auto_record_enabled());
+
+        let output_mgr = manager.output_format();
+        assert_eq!(output_mgr.get_output_format(), OutputFormat::Table);
+        assert_eq!(output_mgr.get_color_mode(), ColorMode::Auto);
+
+        let profile_mgr = manager.profiles();
+        assert!(profile_mgr.list_profiles().is_empty());
+
+        // Check underlying config
+        assert_eq!(manager.config().output_format, OutputFormat::Table);
+
+        // Mutable access
+        let mut manager_mut = UnifiedConfigManager::new(config);
+        manager_mut.config_mut().output_format = OutputFormat::JSON;
+        assert_eq!(manager_mut.config().output_format, OutputFormat::JSON);
+    }
+}
