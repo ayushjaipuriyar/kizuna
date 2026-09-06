@@ -356,7 +356,7 @@ mod tests {
         let db_path = temp_dir
             .path()
             .join(format!("test_clipboard_{}.db", Uuid::new_v4()));
-        let history_manager = Arc::new(SqliteHistoryManager::new(db_path, 50).unwrap());
+        let history_manager = Arc::new(SqliteHistoryManager::new(db_path).unwrap());
 
         let clipboard_system = Arc::new(
             ClipboardSystemBuilder::new()
@@ -461,5 +461,33 @@ mod tests {
 
         let result = handler.handle_clipboard(args).await.unwrap();
         assert!(result.success);
+    }
+
+    #[tokio::test]
+    async fn test_clipboard_handler_toggle() {
+        let (handler, _temp_dir) = create_test_handler().await;
+
+        // Initial state should be not monitoring
+        assert!(!handler.clipboard_system.is_monitoring());
+
+        // Toggle on - share action enables monitoring
+        let args = ClipboardArgs {
+            action: ClipboardAction::Share,
+            device_id: None,
+        };
+        let result = handler.handle_clipboard(args).await.unwrap();
+        assert!(result.success);
+        assert!(handler.clipboard_system.is_monitoring());
+        assert!(result.message.contains("enabled"));
+
+        // Toggle off - second share disables monitoring
+        let args = ClipboardArgs {
+            action: ClipboardAction::Share,
+            device_id: None,
+        };
+        let result = handler.handle_clipboard(args).await.unwrap();
+        assert!(result.success);
+        assert!(!handler.clipboard_system.is_monitoring());
+        assert!(result.message.contains("disabled"));
     }
 }

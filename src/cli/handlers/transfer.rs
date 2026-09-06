@@ -410,28 +410,44 @@ impl TransferHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::security::api::SecuritySystemBuilder;
+    use crate::security::identity::PeerId as SecurityPeerId;
     use tempfile::TempDir;
 
-    fn create_test_handler() -> (TransferHandler, TempDir) {
+    async fn create_test_handler() -> (TransferHandler, TempDir) {
         let temp_dir = TempDir::new().unwrap();
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let trust_db_path = temp_dir.path().join(format!("trust_{}.db", Uuid::new_v4()));
+        let security_system = Arc::new(
+            SecuritySystemBuilder::new()
+                .trust_db_path(trust_db_path)
+                .keystore_service_name(format!("kizuna-test-{}", Uuid::new_v4()))
+                .build()
+                .unwrap(),
+        );
+        // Pre-trust the hex peer used in tests so verify_peer_trust succeeds
+        let trusted_hex = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let peer_id = SecurityPeerId::from_hex(trusted_hex).unwrap();
+        security_system
+            .add_trusted_peer(peer_id, "test-peer".to_string())
+            .await
+            .unwrap();
         let handler = TransferHandler::new(security_system, temp_dir.path().to_path_buf());
         (handler, temp_dir)
     }
 
     #[tokio::test]
     async fn test_transfer_handler_creation() {
-        let (handler, _temp_dir) = create_test_handler();
+        let (handler, _temp_dir) = create_test_handler().await;
         let transfers = handler.get_active_transfers().await.unwrap();
         assert_eq!(transfers.len(), 0);
     }
 
     #[tokio::test]
     async fn test_send_nonexistent_file() {
-        let (handler, _temp_dir) = create_test_handler();
+        let (handler, _temp_dir) = create_test_handler().await;
         let args = SendArgs {
             files: vec![PathBuf::from("/nonexistent/file.txt")],
-            peer: "test-peer".to_string(),
+            peer: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
             compression: Some(true),
             encryption: Some(true),
         };
@@ -442,7 +458,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_send_existing_file() {
-        let (handler, temp_dir) = create_test_handler();
+        let (handler, temp_dir) = create_test_handler().await;
 
         // Create a test file
         let test_file = temp_dir.path().join("test.txt");
@@ -450,7 +466,7 @@ mod tests {
 
         let args = SendArgs {
             files: vec![test_file],
-            peer: "test-peer".to_string(),
+            peer: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
             compression: Some(true),
             encryption: Some(true),
         };
@@ -461,7 +477,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_receive_command() {
-        let (handler, _temp_dir) = create_test_handler();
+        let (handler, _temp_dir) = create_test_handler().await;
         let args = ReceiveArgs {
             download_path: None,
             auto_accept: false,
@@ -473,8 +489,68 @@ mod tests {
 
     #[tokio::test]
     async fn test_set_bandwidth_limit() {
-        let (handler, _temp_dir) = create_test_handler();
+        let (handler, _temp_dir) = create_test_handler().await;
         let result = handler.set_bandwidth_limit(Some(1_000_000)).await;
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_send_handler_validates_files() {
+        let (handler, temp_dir) = create_test_handler().await;
+
+        // Error case: nonexistent file should return file_not_found error
+        let args_err = SendArgs {
+            files: vec![PathBuf::from("/nonexistent/file.txt")],
+            peer: "test-peer".to_string(),
+            compression: None,
+            encryption: None,
+        };
+        let result_err = handler.handle_send(args_err).await;
+        assert!(result_err.is_err());
+        let err_msg = format!("{}", result_err.unwrap_err());
+        assert!(
+            err_msg.to_lowercase().contains("not found"),
+            "expected 'not found' in error, got: {}",
+            err_msg
+        );
+
+        // Success case: existing file via TempDir should succeed
+        let test_file = temp_dir.path().join("valid_file.txt");
+        std::fs::write(&test_file, b"hello world").unwrap();
+        let args_ok = SendArgs {
+            files: vec![test_file],
+            peer: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            compression: Some(true),
+            encryption: Some(true),
+        };
+        let result_ok = handler.handle_send(args_ok).await;
+        assert!(result_ok.is_ok());
+        let transfer = result_ok.unwrap();
+        // Validate TransferResult has an operation_id and status
+        assert!(!transfer.operation_id.to_string().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_receive_handler_with_output() {
+        let (handler, _temp_dir) = create_test_handler().await;
+        let temp_output = TempDir::new().unwrap();
+
+        // With explicit download_path and auto_accept
+        let args = ReceiveArgs {
+            download_path: Some(temp_output.path().to_path_buf()),
+            auto_accept: true,
+        };
+        let result = handler.handle_receive(args).await;
+        assert!(result.is_ok());
+        let receive = result.unwrap();
+        assert!(!receive.operation_id.to_string().is_empty());
+
+        // Without download_path (uses default)
+        let args2 = ReceiveArgs {
+            download_path: None,
+            auto_accept: false,
+        };
+        let result2 = handler.handle_receive(args2).await;
+        assert!(result2.is_ok());
     }
 }
