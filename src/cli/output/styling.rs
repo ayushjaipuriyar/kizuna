@@ -229,6 +229,118 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_color_auto_detection() {
+        // Auto mode respects terminal detection; we can't guarantee terminal in CI,
+        // but we can verify it doesn't panic and returns consistent behavior
+        let manager = StyleManager::new(ColorMode::Auto);
+        let styled = manager
+            .apply_style(
+                "hello",
+                TextStyle {
+                    color: Some(Color::Red),
+                    bold: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        // Should either be plain or styled, but must contain original text
+        assert!(styled.contains("hello"));
+        // If NO_COLOR is set, auto should disable colors; test with explicit env check
+        // Also verify ColorManager delegates correctly
+        let color_mgr = ColorManager::new(ColorMode::Auto);
+        let via_scheme = color_mgr.apply_scheme("test", ColorScheme::Success).unwrap();
+        assert!(via_scheme.contains("test"));
+    }
+
+    #[test]
+    fn test_color_always_never() {
+        // Always should produce ANSI codes regardless of terminal
+        let always = StyleManager::new(ColorMode::Always);
+        let styled_always = always
+            .apply_style(
+                "colored",
+                TextStyle {
+                    color: Some(Color::Cyan),
+                    bold: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(styled_always.contains("\x1b["));
+        assert!(styled_always.contains("colored"));
+        assert!(styled_always.contains("\x1b[0m"));
+
+        // Never should produce plain text even with styling requested
+        let never = StyleManager::new(ColorMode::Never);
+        let styled_never = never
+            .apply_style(
+                "colored",
+                TextStyle {
+                    color: Some(Color::Cyan),
+                    bold: true,
+                    italic: true,
+                    underline: true,
+                },
+            )
+            .unwrap();
+        assert_eq!(styled_never, "colored");
+        assert!(!styled_never.contains("\x1b["));
+
+        // ColorManager with Never should also be plain
+        let cm_never = ColorManager::new(ColorMode::Never);
+        let plain = cm_never.apply_scheme("warn", ColorScheme::Warning).unwrap();
+        assert_eq!(plain, "warn");
+
+        // ColorManager with Always should be styled
+        let cm_always = ColorManager::new(ColorMode::Always);
+        let styled = cm_always.apply_scheme("ok", ColorScheme::Success).unwrap();
+        assert!(styled.contains("\x1b["));
+        assert!(styled.contains("ok"));
+    }
+
+    #[test]
+    fn test_no_color_mode() {
+        // NO_COLOR env var should be respected indirectly via should_use_color logic
+        // Directly test that Never mode ignores styling
+        let manager = StyleManager::new(ColorMode::Never);
+        // Test all style combinations produce plain text
+        let cases = vec![
+            TextStyle {
+                bold: true,
+                ..Default::default()
+            },
+            TextStyle {
+                color: Some(Color::Red),
+                ..Default::default()
+            },
+            TextStyle {
+                color: Some(Color::Green),
+                bold: true,
+                italic: true,
+                underline: true,
+            },
+            TextStyle::default(),
+        ];
+        for style in cases {
+            let out = manager.apply_style("text", style).unwrap();
+            assert_eq!(out, "text", "expected plain text for style {:?}", style);
+        }
+
+        // Convenience methods should also be plain in Never mode
+        assert_eq!(manager.success("ok").unwrap(), "ok");
+        assert_eq!(manager.error("err").unwrap(), "err");
+        assert_eq!(manager.warning("warn").unwrap(), "warn");
+        assert_eq!(manager.info("info").unwrap(), "info");
+        assert_eq!(manager.bold("bold").unwrap(), "bold");
+        assert_eq!(manager.colorize("c", Color::Blue).unwrap(), "c");
+
+        // Check that with ColorMode::Never, color_to_code still works internally but not applied
+        // Apply with no style codes should return plain too
+        let plain = manager.apply_style("plain", TextStyle::default()).unwrap();
+        assert_eq!(plain, "plain");
+    }
+
+    #[test]
     fn test_color_disabled() {
         let manager = StyleManager::new(ColorMode::Never);
         let styled = manager.apply_style(

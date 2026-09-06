@@ -114,6 +114,81 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_json_pretty() {
+        let formatter = JSONFormatter::new();
+        let value = serde_json::json!({"name": "test", "value": 42, "nested": {"key": "val"}});
+        let pretty = formatter.format(value, true).unwrap();
+        // Pretty should contain newlines and indentation
+        assert!(pretty.contains('\n'));
+        assert!(pretty.contains("  "));
+        assert!(pretty.contains("\"name\""));
+        assert!(pretty.contains("\"test\""));
+        // Should be valid JSON when parsed back
+        let parsed: serde_json::Value = serde_json::from_str(&pretty).unwrap();
+        assert_eq!(parsed["name"], "test");
+    }
+
+    #[test]
+    fn test_json_compact() {
+        let formatter = JSONFormatter::new();
+        let value = serde_json::json!({"name": "test", "value": 42});
+        let compact = formatter.format(value.clone(), false).unwrap();
+        // Compact should not contain pretty indentation (no newline+2 spaces)
+        assert!(!compact.contains("\n  "));
+        assert!(!compact.contains("  \"name\""));
+        assert!(compact.contains("\"name\""));
+        // Compact should be shorter than pretty
+        let pretty = formatter.format(value, true).unwrap();
+        assert!(compact.len() < pretty.len());
+        // Should still be valid JSON
+        let parsed: serde_json::Value = serde_json::from_str(&compact).unwrap();
+        assert_eq!(parsed["value"], 42);
+    }
+
+    #[test]
+    fn test_csv_output() {
+        let formatter = CSVFormatter::new();
+        let data = TableData {
+            headers: vec!["name".to_string(), "age".to_string(), "city".to_string()],
+            rows: vec![
+                vec!["Alice".to_string(), "30".to_string(), "NYC".to_string()],
+                vec!["Bob".to_string(), "25".to_string(), "LA".to_string()],
+            ],
+        };
+        let csv = formatter.format(data).unwrap();
+        // Header line
+        assert!(csv.contains("name,age,city"));
+        // Data lines
+        assert!(csv.contains("Alice,30,NYC"));
+        assert!(csv.contains("Bob,25,LA"));
+        // Should have 3 lines (header + 2 rows) plus trailing newline
+        let lines: Vec<&str> = csv.trim_end().lines().collect();
+        assert_eq!(lines.len(), 3);
+    }
+
+    #[test]
+    fn test_minimal_output() {
+        let formatter = MinimalFormatter::new();
+        let data = TableData {
+            headers: vec!["name".to_string(), "age".to_string()],
+            rows: vec![
+                vec!["Alice".to_string(), "30".to_string()],
+                vec!["Bob".to_string(), "25".to_string()],
+            ],
+        };
+        let minimal = formatter.format(data).unwrap();
+        // Minimal should NOT contain headers
+        // Check that header row "name\tage" not present as a line, but data rows are tab-separated
+        assert!(!minimal.contains("name\tage"));
+        assert!(minimal.contains("Alice\t30"));
+        assert!(minimal.contains("Bob\t25"));
+        // Each row should be tab-separated, newline terminated
+        let lines: Vec<&str> = minimal.trim_end().lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].contains('\t'));
+    }
+
+    #[test]
     fn test_json_formatting() {
         let formatter = JSONFormatter::new();
         let value = serde_json::json!({"name": "test", "value": 42});

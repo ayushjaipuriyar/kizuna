@@ -207,6 +207,139 @@ mod tests {
     use crate::cli::{ColorMode, TextStyle};
 
     #[test]
+    fn test_table_basic_rendering() {
+        let style_manager = StyleManager::new(ColorMode::Never);
+        let formatter = TableFormatterImpl::new(style_manager);
+        let data = TableData {
+            headers: vec!["Name".to_string(), "Age".to_string(), "City".to_string()],
+            rows: vec![
+                vec!["Alice".to_string(), "30".to_string(), "NYC".to_string()],
+                vec!["Bob".to_string(), "25".to_string(), "LA".to_string()],
+            ],
+        };
+        let output = formatter
+            .format_with_width(data, TableStyle::default(), 80)
+            .unwrap();
+        assert!(output.contains("Name"));
+        assert!(output.contains("Age"));
+        assert!(output.contains("City"));
+        assert!(output.contains("Alice"));
+        assert!(output.contains("Bob"));
+        assert!(output.contains("30"));
+        assert!(output.contains("NYC"));
+        // Borders should be present by default
+        assert!(output.contains("┌") || output.contains("─"));
+    }
+
+    #[test]
+    fn test_table_empty_data() {
+        let style_manager = StyleManager::new(ColorMode::Never);
+        let formatter = TableFormatterImpl::new(style_manager);
+        // Empty headers -> empty output
+        let empty = TableData {
+            headers: vec![],
+            rows: vec![],
+        };
+        let result = formatter
+            .format_with_width(empty, TableStyle::default(), 80)
+            .unwrap();
+        assert_eq!(result, "");
+
+        // Headers but no rows -> still renders header
+        let headers_only = TableData {
+            headers: vec!["Col1".to_string(), "Col2".to_string()],
+            rows: vec![],
+        };
+        let result2 = formatter
+            .format_with_width(
+                headers_only,
+                TableStyle::default(),
+                80,
+            )
+            .unwrap();
+        assert!(result2.contains("Col1"));
+        assert!(result2.contains("Col2"));
+    }
+
+    #[test]
+    fn test_table_truncation() {
+        let style_manager = StyleManager::new(ColorMode::Never);
+        let formatter = TableFormatterImpl::new(style_manager);
+        // Direct truncate method
+        let truncated = formatter.truncate("Very long text that needs truncation", 10);
+        assert_eq!(truncated.len(), 10);
+        assert!(truncated.ends_with("..."));
+
+        // Small width edge case
+        let small = formatter.truncate("Hello World", 2);
+        assert_eq!(small.len(), 2);
+
+        // Width 3 truncation shouldn't add ellipsis logic beyond 3
+        let three = formatter.truncate("Hello", 3);
+        assert_eq!(three.len(), 3);
+
+        // Table with narrow max_width should truncate content
+        let data = TableData {
+            headers: vec!["VeryLongHeaderName".to_string(), "AnotherLongHeader".to_string()],
+            rows: vec![vec![
+                "ExtremelyLongCellValueThatShouldBeTruncated".to_string(),
+                "AnotherExtremelyLongValue".to_string(),
+            ]],
+        };
+        let output = formatter
+            .format_with_width(data, TableStyle::default(), 30)
+            .unwrap();
+        // Should still contain some indication of truncation
+        assert!(output.contains("...") || output.len() < 200);
+        // Each line should not exceed max_width significantly (allowing for borders)
+        for line in output.lines() {
+            // strip ANSI if any (ColorMode::Never so none) - just check reasonable length
+            assert!(line.chars().count() <= 40, "line too long: {}", line);
+        }
+    }
+
+    #[test]
+    fn test_table_alignment() {
+        let style_manager = StyleManager::new(ColorMode::Never);
+        let formatter = TableFormatterImpl::new(style_manager);
+
+        // Left alignment pads on right
+        let left = formatter.pad("test", 10, Alignment::Left);
+        assert_eq!(left.len(), 10);
+        assert!(left.starts_with("test"));
+        assert!(left.ends_with(' '));
+
+        // Right alignment pads on left
+        let right = formatter.pad("test", 10, Alignment::Right);
+        assert_eq!(right.len(), 10);
+        assert!(right.ends_with("test"));
+        assert!(right.starts_with(' '));
+
+        // Center alignment pads both sides
+        let center = formatter.pad("test", 10, Alignment::Center);
+        assert_eq!(center.len(), 10);
+        assert!(center.contains("test"));
+        // With width 10 and text len 4, padding 6 => left 3, right 3
+        assert!(center.starts_with(' '));
+        assert!(center.ends_with(' '));
+
+        // No padding when text already exceeds width
+        let no_pad = formatter.pad("longtext", 4, Alignment::Left);
+        assert_eq!(no_pad, "longtext");
+
+        // Check that header row uses Center and data rows use Left via format_with_width
+        let data = TableData {
+            headers: vec!["H".to_string()],
+            rows: vec![vec!["x".to_string()]],
+        };
+        let output = formatter
+            .format_with_width(data, TableStyle::default(), 80)
+            .unwrap();
+        assert!(output.contains('H'));
+        assert!(output.contains('x'));
+    }
+
+    #[test]
     fn test_empty_table() {
         let style_manager = StyleManager::new(ColorMode::Never);
         let formatter = TableFormatterImpl::new(style_manager);

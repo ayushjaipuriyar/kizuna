@@ -204,6 +204,67 @@ mod tests {
     use crate::cli::ColorMode;
 
     #[test]
+    fn test_progress_with_speed_and_eta() {
+        let style_manager = StyleManager::new(ColorMode::Never);
+        let renderer = ProgressRenderer::new(style_manager);
+        let progress = ProgressInfo {
+            current: 512 * 1024,
+            total: Some(1024 * 1024),
+            rate: Some(1024.0 * 100.0), // 100 KB/s
+            eta: Some(Duration::from_secs(5)),
+            message: Some("Downloading...".to_string()),
+        };
+        let display = renderer.render(progress).unwrap();
+        // Bar should show 50%
+        assert!(display.bar.contains("50.0%"));
+        // Status should contain speed and ETA
+        assert!(display.status.contains("/s"));
+        assert!(display.status.contains("ETA:"));
+        assert!(display.status.contains("5s"));
+        // Details should contain message
+        assert!(display.details.contains("Downloading"));
+        // Also check status contains byte formatting
+        assert!(display.status.contains("KB") || display.status.contains("B"));
+    }
+
+    #[test]
+    fn test_progress_completed() {
+        let style_manager = StyleManager::new(ColorMode::Never);
+        let renderer = ProgressRenderer::new(style_manager);
+        let progress = ProgressInfo {
+            current: 100,
+            total: Some(100),
+            rate: None,
+            eta: None,
+            message: Some("Done".to_string()),
+        };
+        let display = renderer.render(progress).unwrap();
+        // Completed should show 100%
+        assert!(display.bar.contains("100.0%"));
+        // Bar should be fully filled (no empty char or all filled)
+        // With bar_width 40, filled should be 40
+        assert!(display.bar.contains("█"));
+        // Status indicator for completed should contain checkmark
+        let indicator = renderer.render_status_indicator("completed").unwrap();
+        assert!(indicator.contains("completed"));
+        assert!(indicator.contains("✓"));
+
+        let failed = renderer.render_status_indicator("failed").unwrap();
+        assert!(failed.contains("✗"));
+
+        // Another completed case with zero total edge
+        let zero_total = ProgressInfo {
+            current: 0,
+            total: Some(0),
+            rate: None,
+            eta: None,
+            message: None,
+        };
+        let display2 = renderer.render(zero_total).unwrap();
+        assert!(display2.bar.contains('['));
+    }
+
+    #[test]
     fn test_progress_bar_rendering() {
         let style_manager = StyleManager::new(ColorMode::Never);
         let renderer = ProgressRenderer::new(style_manager);
