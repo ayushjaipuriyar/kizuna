@@ -120,7 +120,7 @@ mod tests {
         
         #[async_trait]
         impl SecurityHook for TestSecurityHook {
-            async fn on_security_event(&self, _event: &SecurityEvent) -> Result<(), crate::developer_api::core::KizunaError> {
+            async fn on_security_event(&self, _event: SecurityEvent) -> Result<(), crate::developer_api::core::KizunaError> {
                 self.called.store(true, Ordering::SeqCst);
                 Ok(())
             }
@@ -268,14 +268,14 @@ mod tests {
         
         #[async_trait]
         impl SecurityHook for FailingHook {
-            async fn on_security_event(&self, _event: &SecurityEvent) -> Result<(), crate::developer_api::core::KizunaError> {
+            async fn on_security_event(&self, _event: SecurityEvent) -> Result<(), crate::developer_api::core::KizunaError> {
                 Err(crate::developer_api::core::KizunaError::other("Hook failed"))
             }
         }
         
         #[async_trait]
         impl SecurityHook for SuccessHook {
-            async fn on_security_event(&self, _event: &SecurityEvent) -> Result<(), crate::developer_api::core::KizunaError> {
+            async fn on_security_event(&self, _event: SecurityEvent) -> Result<(), crate::developer_api::core::KizunaError> {
                 self.call_count.fetch_add(1, Ordering::SeqCst);
                 Ok(())
             }

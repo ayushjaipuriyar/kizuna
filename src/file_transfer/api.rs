@@ -525,11 +525,11 @@ mod tests {
         }
 
         async fn get_peer_id(&self) -> SecurityResult<SecurityPeerId> {
-            Ok("test-device".to_string())
+            Ok(DeviceIdentity::generate().unwrap().derive_peer_id())
         }
 
         async fn establish_session(&self, _peer_id: &SecurityPeerId) -> SecurityResult<SecuritySessionId> {
-            Ok(uuid::Uuid::new_v4())
+            Ok(SecuritySessionId::new())
         }
 
         async fn encrypt_message(&self, _session_id: &SecuritySessionId, data: &[u8]) -> SecurityResult<Vec<u8>> {
@@ -573,8 +573,8 @@ mod tests {
     #[tokio::test]
     async fn test_start_transfer() {
         let (system, _temp_dir) = create_test_system().await;
-        let manifest = TransferManifest::new("test-sender".to_string());
-        let peer_id = "test-peer".to_string();
+        let manifest = TransferManifest::new("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string());
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         let session = system.start_transfer(manifest, peer_id).await.unwrap();
         assert_eq!(session.state, TransferState::Pending);
@@ -583,8 +583,8 @@ mod tests {
     #[tokio::test]
     async fn test_cancel_transfer() {
         let (system, _temp_dir) = create_test_system().await;
-        let manifest = TransferManifest::new("test-sender".to_string());
-        let peer_id = "test-peer".to_string();
+        let manifest = TransferManifest::new("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string());
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         let session = system.start_transfer(manifest, peer_id).await.unwrap();
         let result = system.cancel_transfer(session.session_id).await;
@@ -601,8 +601,8 @@ mod tests {
     #[tokio::test]
     async fn test_get_transfer_progress() {
         let (system, _temp_dir) = create_test_system().await;
-        let manifest = TransferManifest::new("test-sender".to_string());
-        let peer_id = "test-peer".to_string();
+        let manifest = TransferManifest::new("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string());
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         let session = system.start_transfer(manifest, peer_id).await.unwrap();
         let progress = system.get_transfer_progress(session.session_id).await.unwrap();
@@ -613,8 +613,8 @@ mod tests {
     #[tokio::test]
     async fn test_get_transfer_stats() {
         let (system, _temp_dir) = create_test_system().await;
-        let manifest = TransferManifest::new("test-sender".to_string());
-        let peer_id = "test-peer".to_string();
+        let manifest = TransferManifest::new("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string());
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         let session = system.start_transfer(manifest, peer_id.clone()).await.unwrap();
         let stats = system.get_transfer_stats(session.session_id).await.unwrap();
@@ -626,10 +626,14 @@ mod tests {
     #[tokio::test]
     async fn test_pause_and_resume_transfer() {
         let (system, _temp_dir) = create_test_system().await;
-        let manifest = TransferManifest::new("test-sender".to_string());
-        let peer_id = "test-peer".to_string();
+        let manifest = TransferManifest::new("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string());
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         let session = system.start_transfer(manifest, peer_id).await.unwrap();
+        
+        // Transition through valid states: Pending -> Negotiating -> Transferring -> Paused
+        system.session_manager.update_session_state(session.session_id, TransferState::Negotiating).await.unwrap();
+        system.session_manager.update_session_state(session.session_id, TransferState::Transferring).await.unwrap();
         
         // Pause transfer
         system.pause_transfer(session.session_id).await.unwrap();

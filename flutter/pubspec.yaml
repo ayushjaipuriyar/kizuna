@@ -37,16 +37,5 @@ flutter:
       windows:
         pluginClass: KizunaPlugin
 
-# Platform-specific configurations
-platforms:
-  android:
-    minSdkVersion: 21
-    targetSdkVersion: 34
-  ios:
-    deploymentTarget: '12.0'
-  macos:
-    deploymentTarget: '10.14'
-  windows:
-    minVersion: '10.0.17763.0'
-  linux:
-    minVersion: 'Ubuntu 20.04'
+# Platform-specific configurations are in flutter.plugin.platforms above
+# See README.md for min versions: Android 21, iOS 12.0, macOS 10.14, Windows 10.0.17763

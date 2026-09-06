@@ -1,0 +1,70 @@
+# flutter_distributor config for signed installers
+# See: https://distributor.leanflutter.org/
+# Run: dart pub global activate flutter_distributor
+#      flutter_distributor package --platform linux --targets deb,appimage
+#      flutter_distributor package --platform macos --targets dmg
+#      flutter_distributor package --platform windows --targets exe,msix
+output: dist/
+releases:
+  - name: kizuna
+    jobs:
+      - name: release-linux-deb
+        package:
+          platform: linux
+          targets: deb
+          build_args:
+            target-platform: linux
+            target-arch: x64
+            build-args: "--release"
+        publish:
+          - publisher: github
+            owner: kizuna
+            repo: kizuna
+            token_env: GITHUB_TOKEN
+
+      - name: release-linux-appimage
+        package:
+          platform: linux
+          targets: appimage
+          build_args:
+            target-platform: linux
+            target-arch: x64
+
+      - name: release-macos-dmg
+        package:
+          platform: macos
+          targets: dmg
+          build_args:
+            target-platform: macos
+            target-arch: universal
+            build-args: "--release"
+          # macOS signing: set APPLE_DEVELOPER_IDENTITY, APPLE_ID, APPLE_TEAM_ID
+          # flutter_distributor will call `codesign --deep --force --verify --verbose --sign $APPLE_DEVELOPER_IDENTITY`
+          # and `xcrun notarytool submit --apple-id $APPLE_ID --team-id $APPLE_TEAM_ID --password $APPLE_APP_SPECIFIC_PASSWORD`
+          # To skip signing in CI dev: set SIGN_MACOS=false
+          sign:
+            identity: $APPLE_DEVELOPER_IDENTITY # e.g. "Developer ID Application: Ayush Jaipuriyar (TEAMID)"
+            notarize: true
+            apple_id: $APPLE_ID
+            team_id: $APPLE_TEAM_ID
+
+      - name: release-windows-msi
+        package:
+          platform: windows
+          targets: msix
+          build_args:
+            target-platform: windows
+            target-arch: x64
+          # Windows signing: set WINDOWS_CERTIFICATE_SHA1 or PFX file
+          # flutter_distributor will call `signtool sign /fd SHA256 /sha1 $WINDOWS_CERTIFICATE_SHA1`
+          sign:
+            certificate_sha1: $WINDOWS_CERTIFICATE_SHA1
+            # Or: pfx: $WINDOWS_PFX_BASE64, password: $WINDOWS_PFX_PASSWORD
+
+      - name: release-windows-exe
+        package:
+          platform: windows
+          targets: exe
+          build_args:
+            target-platform: windows
+            target-arch: x64

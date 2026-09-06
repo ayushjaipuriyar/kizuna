@@ -10,6 +10,7 @@ pub mod streaming;
 pub mod cli;
 pub mod command_execution;
 pub mod platform;
+pub mod hotspot;
 
 pub use discovery::*;
 pub use transport::*;

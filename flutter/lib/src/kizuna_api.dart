@@ -8,11 +8,13 @@ library kizuna_api;
 // Import generated bridge code
 // import 'bridge_generated.dart';
 // import 'bridge_definitions.dart';
+import 'models.dart';
+import 'hotspot.dart';
 
 /// Main Kizuna API class
 /// 
 /// This class provides the primary interface for interacting with Kizuna
-/// functionality including peer discovery, file transfers, and streaming.
+/// functionality including peer discovery, file transfers, streaming, and hotspot.
 /// 
 /// Example:
 /// ```dart
@@ -21,7 +23,7 @@ library kizuna_api;
 /// final peers = await kizuna.discoverPeers();
 /// ```
 class Kizuna {
-  // Implementation will be provided by Flutter Rust Bridge
+  final HotspotApi hotspot = HotspotApi();
   
   /// Creates a new Kizuna instance
   Kizuna();
@@ -66,13 +68,3 @@ class Kizuna {
     throw UnimplementedError('This will be implemented by Flutter Rust Bridge');
   }
 }
-
-// Placeholder classes - will be replaced by generated code
-class KizunaConfig {}
-class PeerInfo {}
-class PeerConnection {}
-class TransferHandle {}
-class StreamConfig {}
-class StreamHandle {}
-class CommandResult {}
-class KizunaEvent {}

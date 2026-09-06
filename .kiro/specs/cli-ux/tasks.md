@@ -25,7 +25,7 @@
     - Implement command execution pipeline with error handling
     - _Requirements: 1.1, 2.1, 3.1, 4.1, 5.1, 6.1, 7.1_
 
-  - [ ]* 2.4 Write unit tests for command parsing
+  - [x] 2.4 Write unit tests for command parsing
     - Test command parsing and validation logic
     - Test help generation and error messages
     - Test command routing and handler dispatch
@@ -56,7 +56,7 @@
     - Add "kizuna peers" and "kizuna status" commands for system monitoring
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 6.1, 6.2, 6.3, 6.4, 6.5, 7.1, 7.2, 7.3, 7.4, 7.5_
 
-  - [ ]* 3.5 Write unit tests for command handlers
+  - [x] 3.5 Write unit tests for command handlers
     - Test each command handler with various argument combinations
     - Test error handling and edge cases
     - Test integration with Kizuna core systems
@@ -87,7 +87,7 @@
     - Add accessibility support with high contrast and no-color modes
     - _Requirements: 9.2_
 
-  - [ ]* 4.5 Write unit tests for output formatting
+  - [x] 4.5 Write unit tests for output formatting
     - Test table formatting with various data types and sizes
     - Test JSON and CSV output accuracy
     - Test progress display and color styling
@@ -118,7 +118,7 @@
     - Create operation control interface for pause, cancel, and retry
     - _Requirements: 8.4_
 
-  - [ ]* 5.5 Write unit tests for TUI components
+  - [x] 5.5 Write unit tests for TUI components
     - Test widget rendering and layout management
     - Test keyboard navigation and event handling
     - Test real-time updates and state management
@@ -149,7 +149,7 @@
     - Add output format and display preference configuration
     - _Requirements: 9.4_
 
-  - [ ]* 6.5 Write unit tests for configuration management
+  - [x] 6.5 Write unit tests for configuration management
     - Test configuration file parsing and validation
     - Test profile management and switching
     - Test command-line override and merging
@@ -180,7 +180,7 @@
     - Add Windows-specific path and command completion
     - _Requirements: 10.1_
 
-  - [ ]* 7.5 Write unit tests for completion and history
+  - [x] 7.5 Write unit tests for completion and history
     - Test completion script generation for different shells
     - Test command history storage and search functionality
     - Test fuzzy matching and intelligent completion
@@ -211,7 +211,7 @@
     - Implement operation history search and filtering
     - _Requirements: 1.3_
 
-  - [ ]* 8.5 Write unit tests for advanced features
+  - [x] 8.5 Write unit tests for advanced features
     - Test batch operations and parallel processing
     - Test pipeline input/output and automation features
     - Test help system and documentation generation
@@ -242,7 +242,7 @@
     - Create secure session management for CLI operations
     - _Requirements: 6.5_
 
-  - [ ]* 9.5 Write integration tests for CLI system
+  - [x] 9.5 Write integration tests for CLI system
     - Test end-to-end CLI operations with core system integration
     - Test error handling and recovery across system boundaries
     - Test security integration and authorization workflows

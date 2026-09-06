@@ -316,13 +316,13 @@ mod tests {
             environment: HashMap::new(),
             timeout: Duration::from_secs(30),
             sandbox_config: Default::default(),
-            requester: test_peer_id.clone(),
+            requester: test_peer_id.to_string(),
             created_at: chrono::Utc::now(),
         };
 
         // Encrypt the message
         let message = CommandMessage::CommandRequest(request.clone());
-        let encrypted = integration.encrypt_message(message, &test_peer_id)
+        let encrypted = integration.encrypt_message(message, &test_peer_id.to_string())
             .await
             .unwrap();
 
@@ -365,13 +365,13 @@ mod tests {
             environment: HashMap::new(),
             timeout: Duration::from_secs(30),
             sandbox_config: Default::default(),
-            requester: untrusted_peer_id.clone(),
+            requester: untrusted_peer_id.to_string(),
             created_at: chrono::Utc::now(),
         };
 
         // Attempt to encrypt message for untrusted peer should fail
         let message = CommandMessage::CommandRequest(request);
-        let result = integration.encrypt_message(message, &untrusted_peer_id).await;
+        let result = integration.encrypt_message(message, &untrusted_peer_id.to_string()).await;
         assert!(result.is_err());
     }
 
@@ -397,13 +397,13 @@ mod tests {
             environment: HashMap::new(),
             timeout: Duration::from_secs(30),
             sandbox_config: Default::default(),
-            requester: test_peer_id.clone(),
+            requester: test_peer_id.to_string(),
             created_at: chrono::Utc::now(),
         };
 
         // Encrypt the message
         let message = CommandMessage::CommandRequest(request);
-        let encrypted = integration.encrypt_message(message, &test_peer_id)
+        let encrypted = integration.encrypt_message(message, &test_peer_id.to_string())
             .await
             .unwrap();
 
@@ -425,18 +425,18 @@ mod tests {
         let test_peer_id = test_identity.derive_peer_id();
 
         // Initially not authenticated
-        let is_authenticated = integration.verify_peer_authentication(&test_peer_id)
+        let is_authenticated = integration.verify_peer_authentication(&test_peer_id.to_string())
             .await
             .unwrap();
         assert!(!is_authenticated);
 
         // Add to trust list
-        integration.add_trusted_peer(test_peer_id.clone(), "Test Peer".to_string())
+        integration.add_trusted_peer(test_peer_id.to_string(), "Test Peer".to_string())
             .await
             .unwrap();
 
         // Now authenticated
-        let is_authenticated = integration.verify_peer_authentication(&test_peer_id)
+        let is_authenticated = integration.verify_peer_authentication(&test_peer_id.to_string())
             .await
             .unwrap();
         assert!(is_authenticated);

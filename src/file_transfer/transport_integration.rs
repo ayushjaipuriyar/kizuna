@@ -300,6 +300,7 @@ mod tests {
     use std::net::SocketAddr;
 
     // Mock connection for testing
+    #[derive(Debug)]
     struct MockConnection {
         connected: bool,
     }

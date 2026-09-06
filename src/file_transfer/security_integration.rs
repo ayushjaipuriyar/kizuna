@@ -274,11 +274,11 @@ mod tests {
         }
 
         async fn get_peer_id(&self) -> SecurityResult<SecurityPeerId> {
-            Ok("test-device".to_string())
+            Ok(DeviceIdentity::generate().unwrap().derive_peer_id())
         }
 
         async fn establish_session(&self, _peer_id: &SecurityPeerId) -> SecurityResult<SecuritySessionId> {
-            Ok(uuid::Uuid::new_v4())
+            Ok(SecuritySessionId::new())
         }
 
         async fn encrypt_message(&self, _session_id: &SecuritySessionId, data: &[u8]) -> SecurityResult<Vec<u8>> {
@@ -292,7 +292,7 @@ mod tests {
         }
 
         async fn is_trusted(&self, peer_id: &SecurityPeerId) -> SecurityResult<bool> {
-            Ok(self.trusted_peers.contains(peer_id))
+            Ok(self.trusted_peers.contains(&peer_id.to_string()))
         }
 
         async fn add_trusted_peer(&self, _peer_id: SecurityPeerId, _nickname: String) -> SecurityResult<()> {
@@ -302,7 +302,7 @@ mod tests {
 
     fn create_test_security() -> Arc<dyn Security> {
         Arc::new(MockSecurity {
-            trusted_peers: vec!["trusted-peer".to_string()],
+            trusted_peers: vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string()],
         })
     }
 
@@ -317,7 +317,7 @@ mod tests {
         let security = create_test_security();
         let ft_security = FileTransferSecurity::new(security);
 
-        let result = ft_security.authenticate_peer(&"trusted-peer".to_string()).await;
+        let result = ft_security.authenticate_peer(&"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string()).await;
         assert!(result.is_ok());
         assert!(result.unwrap());
     }
@@ -327,7 +327,7 @@ mod tests {
         let security = create_test_security();
         let ft_security = FileTransferSecurity::new(security);
 
-        let result = ft_security.authenticate_peer(&"untrusted-peer".to_string()).await;
+        let result = ft_security.authenticate_peer(&"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string()).await;
         assert!(result.is_ok());
         assert!(!result.unwrap());
     }
@@ -337,7 +337,7 @@ mod tests {
         let security = create_test_security();
         let ft_security = FileTransferSecurity::new(security);
 
-        let result = ft_security.verify_peer_trust(&"trusted-peer".to_string()).await;
+        let result = ft_security.verify_peer_trust(&"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string()).await;
         assert!(result.is_ok());
     }
 
@@ -346,7 +346,7 @@ mod tests {
         let security = create_test_security();
         let ft_security = FileTransferSecurity::new(security);
 
-        let result = ft_security.verify_peer_trust(&"untrusted-peer".to_string()).await;
+        let result = ft_security.verify_peer_trust(&"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string()).await;
         assert!(result.is_err());
     }
 
@@ -355,7 +355,7 @@ mod tests {
         let security = create_test_security();
         let ft_security = FileTransferSecurity::new(security);
 
-        let result = ft_security.establish_secure_session(&"test-peer".to_string()).await;
+        let result = ft_security.establish_secure_session(&"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string()).await;
         assert!(result.is_ok());
     }
 
@@ -363,7 +363,7 @@ mod tests {
     async fn test_encrypt_decrypt_manifest() {
         let security = create_test_security();
         let ft_security = FileTransferSecurity::new(security);
-        let session_id = uuid::Uuid::new_v4();
+        let session_id = SecuritySessionId::new();
 
         let manifest = create_test_manifest();
 
@@ -413,7 +413,7 @@ mod tests {
     async fn test_encrypt_decrypt_chunk() {
         let security = create_test_security();
         let ft_security = FileTransferSecurity::new(security);
-        let session_id = uuid::Uuid::new_v4();
+        let session_id = SecuritySessionId::new();
 
         // Create test chunk
         let data = vec![1, 2, 3, 4, 5];
@@ -490,22 +490,22 @@ mod tests {
     async fn test_secure_transfer_session() {
         let security = create_test_security();
         let ft_security = Arc::new(FileTransferSecurity::new(security));
-        let session_id = uuid::Uuid::new_v4();
+        let session_id = SecuritySessionId::new();
 
         let manifest = create_test_manifest();
         let transfer_session = TransferSession::new(
             manifest.clone(),
-            "test-peer".to_string(),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
             TransportProtocol::Tcp,
         );
 
         let secure_session = SecureTransferSession::new(
             transfer_session,
-            session_id,
+            session_id.clone(),
             ft_security,
         );
 
-        assert_eq!(secure_session.session().peer_id, "test-peer");
+        assert_eq!(secure_session.session().peer_id, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         assert_eq!(secure_session.security_session_id(), &session_id);
     }
 }

@@ -2,7 +2,6 @@
 
 use kizuna::cli::config::{
     TOMLConfigParser, ProfileManager, ConfigMerger, ParsedArgs,
-    load_or_create_config, ValidationResult,
 };
 use kizuna::cli::types::{CLIConfig, ConfigProfile, OutputFormat, ColorMode};
 use std::collections::HashMap;

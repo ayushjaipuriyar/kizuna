@@ -48,7 +48,7 @@ pub struct BrowserInfo {
 }
 
 /// Browser type enumeration
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum BrowserType {
     Chrome,
     Firefox,

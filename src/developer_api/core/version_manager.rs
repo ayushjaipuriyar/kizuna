@@ -295,7 +295,7 @@ mod tests {
         let mut changelog = Changelog::new(Version::new(1, 0, 0));
         changelog.add_change(ApiChange::new(
             "change-001",
-            super::change_tracking::ChangeType::Feature,
+            crate::developer_api::core::change_tracking::ChangeType::Feature,
             "Core",
             "New feature",
         ));
@@ -313,7 +313,7 @@ mod tests {
         let v1_1 = Version::new(1, 1, 0);
         
         let check = manager.check_compatibility(&v1_0, &v1_1).unwrap();
-        assert_eq!(check.level, super::versioning::CompatibilityLevel::BackwardCompatible);
+        assert_eq!(check.level, crate::developer_api::core::versioning::CompatibilityLevel::BackwardCompatible);
     }
     
     #[test]

@@ -359,6 +359,18 @@ pub trait IdentityManager: Send + Sync {
     async fn cleanup_expired_identities(&self) -> SecurityResult<()>;
 }
 
+static TEST_KEYSTORE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+
+fn test_keystore() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+    TEST_KEYSTORE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn use_mock_keystore() -> bool {
+    // In tests, always use mock to avoid keychain password prompts.
+    // In dev, you can set KIZUNA_USE_MOCK_KEYRING=1 to also use mock.
+    cfg!(test) || std::env::var("KIZUNA_USE_MOCK_KEYRING").is_ok()
+}
+
 /// Secure keystore for device identity storage
 pub struct IdentityStore {
     service_name: String,
@@ -382,6 +394,13 @@ impl IdentityStore {
     
     /// Save device identity to secure storage
     pub fn save_identity(&self, identity: &DeviceIdentity) -> SecurityResult<()> {
+        if use_mock_keystore() {
+            let key = format!("{}:{}", self.service_name, self.username);
+            let identity_bytes = identity.to_bytes();
+            let identity_hex = hex::encode(&identity_bytes);
+            test_keystore().lock().unwrap().insert(key, identity_hex);
+            return Ok(());
+        }
         let entry = keyring::Entry::new(&self.service_name, &self.username)
             .map_err(|e| IdentityError::KeystoreError(format!("Failed to create keyring entry: {}", e)))?;
         
@@ -396,6 +415,14 @@ impl IdentityStore {
     
     /// Load device identity from secure storage
     pub fn load_identity(&self) -> SecurityResult<DeviceIdentity> {
+        if use_mock_keystore() {
+            let key = format!("{}:{}", self.service_name, self.username);
+            let map = test_keystore().lock().unwrap();
+            let identity_hex = map.get(&key).cloned().ok_or_else(|| IdentityError::LoadFailed("Not found in mock keystore".to_string()))?;
+            let identity_bytes = hex::decode(&identity_hex)
+                .map_err(|e| IdentityError::Corrupted(format!("Invalid hex data: {}", e)))?;
+            return DeviceIdentity::from_bytes(&identity_bytes);
+        }
         let entry = keyring::Entry::new(&self.service_name, &self.username)
             .map_err(|e| IdentityError::KeystoreError(format!("Failed to create keyring entry: {}", e)))?;
         
@@ -410,6 +437,10 @@ impl IdentityStore {
     
     /// Check if an identity exists in storage
     pub fn has_identity(&self) -> bool {
+        if use_mock_keystore() {
+            let key = format!("{}:{}", self.service_name, self.username);
+            return test_keystore().lock().unwrap().contains_key(&key);
+        }
         let entry = match keyring::Entry::new(&self.service_name, &self.username) {
             Ok(e) => e,
             Err(_) => return false,
@@ -420,6 +451,11 @@ impl IdentityStore {
     
     /// Delete identity from secure storage
     pub fn delete_identity(&self) -> SecurityResult<()> {
+        if use_mock_keystore() {
+            let key = format!("{}:{}", self.service_name, self.username);
+            test_keystore().lock().unwrap().remove(&key);
+            return Ok(());
+        }
         let entry = keyring::Entry::new(&self.service_name, &self.username)
             .map_err(|e| IdentityError::KeystoreError(format!("Failed to create keyring entry: {}", e)))?;
         

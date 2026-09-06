@@ -6,6 +6,7 @@ mod discover;
 #[cfg(feature = "streaming")]
 mod streaming;
 mod transfer;
+mod hotspot;
 
 pub use batch::{
     BatchOperationArgs, BatchOperationHandler, BatchOperationItem, BatchOperationResult,
@@ -18,6 +19,7 @@ pub use streaming::{
     ExecHandler, NetworkDiagnostics, PeersHandler, StatusHandler, StreamingHandler, SystemStatus,
 };
 pub use transfer::TransferHandler;
+pub use hotspot::{HotspotHandler, HotspotEnableArgs};
 
 use crate::cli::error::{CLIError, CLIResult};
 use crate::cli::types::{CommandResult, OperationStatus, PeerInfo};

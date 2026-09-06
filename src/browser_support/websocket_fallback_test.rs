@@ -9,7 +9,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_websocket_manager_creation() {
-        let manager = WebSocketFallbackManager::new();
+        let mut manager = WebSocketFallbackManager::new();
         assert!(manager.initialize().await.is_ok());
     }
 

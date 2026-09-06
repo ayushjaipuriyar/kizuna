@@ -617,8 +617,8 @@ mod tests {
             discovery1.stop_announce().await.expect("Failed to stop beacon");
         };
         
-        // Run the test with a 5-second timeout
-        tokio::time::timeout(Duration::from_secs(5), test_future)
+        // Run the test with a 10-second timeout
+        tokio::time::timeout(Duration::from_secs(10), test_future)
             .await
             .expect("Test timed out");
     }

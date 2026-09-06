@@ -168,7 +168,9 @@ getrandom = { version = "0.2", features = ["js"] }
 tempfile = "3.0"
 
 [features]
-default = ["platform-native", "async-runtime", "core-features", "discovery", "transport", "security", "file-transfer", "browser-support", "clipboard", "cli", "command-execution"]
+default = ["platform-native", "async-runtime", "core-features", "discovery", "transport", "security", "file-transfer", "browser-support", "clipboard", "cli", "command-execution", "hotspot"]
+
+hotspot = ["dep:tokio", "async-runtime"]
 
 # Core features that most applications need
 core-features = [

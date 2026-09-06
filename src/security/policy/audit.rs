@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn test_log_event() {
         let auditor = SecurityAuditor::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         let event = SecurityEvent::new(
             SecurityEventType::ConnectionAttempt,
@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn test_get_recent_entries() {
         let auditor = SecurityAuditor::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Log multiple events
         for i in 0..5 {
@@ -300,8 +300,8 @@ mod tests {
     #[test]
     fn test_get_entries_for_peer() {
         let auditor = SecurityAuditor::new();
-        let peer1 = PeerId::from_string("peer1").unwrap();
-        let peer2 = PeerId::from_string("peer2").unwrap();
+        let peer1 = PeerId::from_string("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").unwrap();
+        let peer2 = PeerId::from_string("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc").unwrap();
         
         // Log events for different peers
         for _ in 0..3 {
@@ -332,7 +332,7 @@ mod tests {
     #[test]
     fn test_severity_classification() {
         let auditor = SecurityAuditor::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Log critical event
         let critical_event = SecurityEvent::new(
@@ -363,7 +363,7 @@ mod tests {
         };
         
         let auditor = SecurityAuditor::with_config(config);
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Log more than max entries
         for i in 0..10 {
@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn test_clear() {
         let auditor = SecurityAuditor::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         let event = SecurityEvent::new(
             SecurityEventType::ConnectionAttempt,

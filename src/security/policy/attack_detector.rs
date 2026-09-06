@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn test_rapid_connections_detection() {
         let detector = AttackDetector::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Record many rapid connection attempts
         for _ in 0..15 {
@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn test_failed_pairings_detection() {
         let detector = AttackDetector::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Record multiple failed pairings
         for _ in 0..5 {
@@ -392,7 +392,7 @@ mod tests {
     #[test]
     fn test_blocked_peer_detection() {
         let detector = AttackDetector::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Block the peer
         detector.block_peer(&peer_id, 3600).unwrap();
@@ -407,7 +407,7 @@ mod tests {
     #[test]
     fn test_multiple_connections_detection() {
         let detector = AttackDetector::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Establish multiple connections
         for _ in 0..5 {
@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn test_should_block() {
         let detector = AttackDetector::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Initially should not block
         assert!(!detector.should_block(&peer_id).unwrap());
@@ -438,7 +438,7 @@ mod tests {
     #[test]
     fn test_block_unblock() {
         let detector = AttackDetector::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         assert!(!detector.is_blocked(&peer_id));
         
@@ -452,7 +452,7 @@ mod tests {
     #[test]
     fn test_activity_summary() {
         let detector = AttackDetector::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         detector.record_connection_attempt(&peer_id).unwrap();
         detector.record_failed_pairing(&peer_id).unwrap();
@@ -473,7 +473,7 @@ mod tests {
         };
         
         let detector = AttackDetector::with_config(config);
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         detector.record_connection_attempt(&peer_id).unwrap();
         

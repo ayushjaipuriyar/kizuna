@@ -146,6 +146,7 @@ impl Default for PairingService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::security::identity::DeviceIdentity;
     use std::thread;
     use std::time::Duration;
     
@@ -163,7 +164,7 @@ mod tests {
     fn test_verify_pairing_code() {
         let service = PairingService::new();
         let code = service.generate_pairing_code().unwrap();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // First verification should succeed
         assert!(service.verify_pairing_code(&code, &peer_id).unwrap());
@@ -180,7 +181,7 @@ mod tests {
         // Wait for expiration
         thread::sleep(Duration::from_secs(2));
         
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = DeviceIdentity::generate().unwrap().derive_peer_id();
         
         // Verification should fail due to expiration
         assert!(!service.verify_pairing_code(&code, &peer_id).unwrap());

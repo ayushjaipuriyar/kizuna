@@ -277,7 +277,7 @@ mod tests {
     #[tokio::test]
     async fn test_connection_allowed_basic() {
         let engine = PolicyEngineImpl::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Should allow connection by default
         let result = engine.is_connection_allowed(&peer_id, ConnectionType::LocalNetwork).await;
@@ -287,7 +287,7 @@ mod tests {
     #[tokio::test]
     async fn test_private_mode_blocking() {
         let engine = PolicyEngineImpl::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Enable private mode
         engine.enable_private_mode().await.unwrap();
@@ -307,7 +307,7 @@ mod tests {
     #[tokio::test]
     async fn test_local_only_mode() {
         let engine = PolicyEngineImpl::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Enable local-only mode
         engine.enable_local_only_mode().await.unwrap();
@@ -324,7 +324,7 @@ mod tests {
     #[tokio::test]
     async fn test_rate_limiting() {
         let engine = PolicyEngineImpl::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Make multiple connection attempts
         for _ in 0..5 {
@@ -339,7 +339,7 @@ mod tests {
     #[tokio::test]
     async fn test_invite_code_generation() {
         let engine = PolicyEngineImpl::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Generate invite code
         let invite = engine.generate_invite_code(peer_id.clone()).await.unwrap();
@@ -355,7 +355,7 @@ mod tests {
     #[tokio::test]
     async fn test_audit_logging() {
         let engine = PolicyEngineImpl::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Make a connection attempt
         let _ = engine.is_connection_allowed(&peer_id, ConnectionType::LocalNetwork).await;

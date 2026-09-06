@@ -553,7 +553,7 @@ mod tests {
         // Create temporary database for testing
         let temp_dir = std::env::temp_dir();
         let db_path = temp_dir.join(format!("test_clipboard_history_{}.db", uuid::Uuid::new_v4()));
-        let history_manager = Arc::new(SqliteHistoryManager::new(db_path, 50).unwrap());
+        let history_manager = Arc::new(SqliteHistoryManager::new(db_path).unwrap());
         
         ClipboardSystem::new(
             ClipboardSystemConfig::default(),
@@ -615,7 +615,7 @@ mod tests {
         
         let temp_dir = std::env::temp_dir();
         let db_path = temp_dir.join(format!("test_clipboard_history_{}.db", uuid::Uuid::new_v4()));
-        let history_manager = Arc::new(SqliteHistoryManager::new(db_path, 50).unwrap());
+        let history_manager = Arc::new(SqliteHistoryManager::new(db_path).unwrap());
         
         let system = ClipboardSystemBuilder::new()
             .auto_monitor(false)

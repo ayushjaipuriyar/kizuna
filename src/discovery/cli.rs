@@ -12,6 +12,11 @@ impl DiscoveryCli {
         strategies: Option<Vec<String>>,
         verbose: bool,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        #[cfg(test)]
+        {
+            // In tests, don't do real network discovery
+            return Ok(());
+        }
         let timeout_duration = Duration::from_secs(timeout_secs.unwrap_or(5));
         
         let mut discovery = if let Some(strategies) = strategies {

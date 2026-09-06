@@ -2,20 +2,259 @@ use anyhow::Result;
 use std::env;
 use std::time::Duration;
 
-// Use the library's discovery module instead of re-declaring it
 use kizuna::discovery::{
-    Discovery, DiscoveryManager, KizunaDiscovery, DiscoveryCli, ConfigManager,
-    DiscoveryConfigFile, discovery_selector,
+    Discovery, DiscoveryManager, DiscoveryCli, ConfigManager,
     strategies::{udp::UdpDiscovery, mdns::MdnsDiscovery},
 };
+
+// Try to use the new CLI UX system first, fall back to discovery CLI
+use kizuna::cli::parser::CommandExecutor;
+use kizuna::cli::types::CommandOutput;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = env::args().collect();
-    let command = args.get(1).map(|s| s.as_str()).unwrap_or("help");
+    let command = args.get(1).cloned().unwrap_or_else(|| "help".to_string());
+    let command_str = command.as_str();
 
+    // Legacy discovery-only commands that are not yet migrated to the new CLI.
+    // These bypass the new parser and go directly to DiscoveryCli.
+    let legacy_commands = [
+        "discover-continuous",
+        "announce",
+        "test-strategy",
+        "benchmark",
+        "stats",
+        "discover-legacy",
+        "legacy-discover",
+        "udp",
+        "mdns",
+        "auto",
+    ];
+
+    // If the command is a legacy-only command, handle it directly
+    if legacy_commands.contains(&command_str) {
+        return handle_legacy(args, &command).await;
+    }
+
+    // For commands that exist in both systems (discover, config), prefer the
+    // new CLI UX system which has richer help, validation and output formatting.
+    // Attempt new CLI first; on parse failure fall back to legacy.
+    //
+    // Also handle global --help / -h / help via the new parser so users see
+    // the full command set (discover, send, receive, clipboard, stream, exec,
+    // peers, status, tui, config).
+    let new_cli_commands = [
+        "discover", "send", "receive", "stream", "exec", "peers", "status", "clipboard",
+        "tui", "config", "hotspot", "--help", "-h", "help",
+    ];
+
+    if new_cli_commands.contains(&command_str) {
+        match try_new_cli(args.clone()).await {
+            Ok(handled) => {
+                if handled {
+                    return Ok(());
+                }
+                // If new CLI didn't handle it (e.g. discover without sub-args
+                // considered invalid), fall back to legacy so behavior is preserved
+            }
+            Err(e) => {
+                // If it looks like a new-CLI parse error for a new command,
+                // show the error with suggestions and exit
+                eprintln!("Error: {}", e);
+                // Try to suggest corrections for typos
+                if let Some(suggestion) = suggest_correction(&command).await {
+                    eprintln!("{}", suggestion);
+                }
+                std::process::exit(1);
+            }
+        }
+    }
+
+    // Default: try new CLI for any other input (gives nice "invalid command" +
+    // suggestions). If that fails because the command is unknown legacy, fall
+    // through to legacy handler which prints unified help.
+    match try_new_cli(args.clone()).await {
+        Ok(true) => Ok(()),
+        Ok(false) => handle_legacy(args, &command).await,
+        Err(e) => {
+            // Unknown command: show error then unified help
+            let msg = e.to_string();
+            if msg.contains("No valid command") || msg.contains("Invalid command") {
+                // Fall back to legacy help which lists both systems
+                handle_legacy(args, &command).await
+            } else {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
+/// Try to execute via the new CLI UX system.
+/// Returns Ok(true) if handled (including success or handled error output),
+/// Ok(false) if the command was not recognized and caller should fall back.
+async fn try_new_cli(args: Vec<String>) -> anyhow::Result<bool> {
+    // Handle --help / -h without requiring clap to exit the process
+    // Clap's default help exits via std::process::exit, so we intercept.
+    // Use CommandExecutor which already wraps clap correctly.
+    // For plain "--help" with no subcommand, render the top-level help via clap.
+
+    // We need to detect bare help requests before delegating to executor
+    // because the executor expects "kizuna <subcommand>" and help is special.
+    if args.len() == 1 || (args.len() == 2 && matches!(args[1].as_str(), "--help" | "-h" | "help")) {
+        // Show unified help (new CLI + legacy) so users see everything
+        print_unified_help();
+        return Ok(true);
+    }
+
+    // Check for --help on subcommands: let clap handle it, but prevent process exit
+    // by catching clap's help error. ClapCommandParser internally calls build_cli().try_get_matches_from
+    // and our CommandExecutor::execute_from_args will return a parse error that includes help text.
+    // To keep things simple, if any arg is --help/-h, delegate and let executor render it.
+    let executor = CommandExecutor::new();
+    match executor.execute_from_args(args).await {
+        Ok(result) => {
+            render_result(&result);
+            if !result.success {
+                std::process::exit(result.exit_code);
+            }
+            Ok(true)
+        }
+        Err(kizuna::cli::CLIError::InvalidCommand(msg)) => {
+            // Clap help/version is reported as ParseError/InvalidCommand containing help text.
+            // Detect it by presence of "Usage:" and print as help instead of error.
+            if msg.contains("Usage:") || msg.contains("USAGE:") {
+                println!("{}", msg);
+                return Ok(true);
+            }
+            // Propagate as anyhow so caller can decide fallback vs error display
+            Err(anyhow::anyhow!(msg))
+        }
+        Err(kizuna::cli::CLIError::ParseError(msg)) => {
+            if msg.contains("Usage:") || msg.contains("USAGE:") {
+                println!("{}", msg);
+                return Ok(true);
+            }
+            Err(anyhow::anyhow!(msg))
+        }
+        Err(e) => {
+            let msg = e.to_string();
+            if msg.contains("Usage:") || msg.contains("USAGE:") {
+                println!("{}", msg);
+                return Ok(true);
+            }
+            Err(anyhow::anyhow!(msg))
+        }
+    }
+}
+
+fn render_result(result: &kizuna::cli::types::CommandResult) {
+    match &result.output {
+        CommandOutput::Text(text) => {
+            println!("{}", text);
+        }
+        CommandOutput::Table(table) => {
+            // Simple table rendering fallback; full styling via TableFormatter when available
+            if !table.headers.is_empty() {
+                println!("{}", table.headers.join(" | "));
+                println!("{}", table.headers.iter().map(|_| "---").collect::<Vec<_>>().join(" | "));
+            }
+            for row in &table.rows {
+                println!("{}", row.join(" | "));
+            }
+        }
+        CommandOutput::JSON(value) => {
+            match serde_json::to_string_pretty(value) {
+                Ok(s) => println!("{}", s),
+                Err(_) => println!("{}", value),
+            }
+        }
+        CommandOutput::Progress(progress) => {
+            println!(
+                "Progress: {}/{} {:?}",
+                progress.current,
+                progress.total.map(|t| t.to_string()).unwrap_or_else(|| "?".to_string()),
+                progress.message
+            );
+        }
+        CommandOutput::Interactive => {
+            println!("Launching interactive mode...");
+        }
+    }
+}
+
+async fn suggest_correction(invalid: &str) -> Option<String> {
+    let executor = CommandExecutor::new();
+    match executor.suggest_corrections(invalid.to_string()).await {
+        Ok(suggestions) if !suggestions.is_empty() => {
+            Some(format!("Did you mean one of: {}?", suggestions.join(", ")))
+        }
+        _ => None,
+    }
+}
+
+/// Unified help that shows both the new CLI UX commands and the legacy discovery commands
+fn print_unified_help() {
+    println!("Kizuna — Seamless device connectivity and file sharing (v{})", env!("CARGO_PKG_VERSION"));
+    println!();
+    println!("USAGE:");
+    println!("    kizuna <COMMAND> [OPTIONS]");
+    println!();
+    println!("PRIMARY COMMANDS (CLI UX):");
+    println!("    discover [--type TYPE] [--name NAME] [--timeout SECS] [--watch] [--format FORMAT]");
+    println!("        Discover available peers on the network");
+    println!("    send <FILES> --peer <PEER> [--no-compression] [--no-encryption]");
+    println!("        Send files to a peer");
+    println!("    receive [--output DIR] [--auto-accept] [--from PEER]");
+    println!("        Receive incoming file transfers");
+    println!("    clipboard share [--peer PEER] [--enable|--disable]");
+    println!("        Manage clipboard sharing");
+    println!("    stream camera [--camera ID] [--quality low|medium|high|ultra] [--record]");
+    println!("        Stream camera feed");
+    println!("    exec <COMMAND> --peer <PEER> [--interactive]");
+    println!("        Execute command on remote peer");
+    println!("    peers [--watch] [--filter FILTER] [--format table|json|csv]");
+    println!("        List connected peers");
+    println!("    status [--detailed] [--json]");
+    println!("        Show system status");
+    println!("    tui                       Launch interactive terminal UI");
+    println!("    config <SUBCOMMAND>       Configuration management");
+    println!("    hotspot <enable|disable|status> [--ssid SSID] [--password PASS] [--peer PEER]");
+    println!("        Manage WiFi hotspot (local or remote via trusted peer)");
+    println!();
+    println!("LEGACY DISCOVERY COMMANDS (still supported):");
+    println!("    discover-continuous       Start continuous peer discovery");
+    println!("    announce [--name NAME] [--port PORT] [--duration SECS]");
+    println!("        Announce this peer's presence");
+    println!("    test-strategy <NAME>      Test a specific discovery strategy");
+    println!("    benchmark                 Benchmark all available strategies");
+    println!("    stats                     Show discovery statistics");
+    println!("    config <SUBCOMMAND>       Discovery configuration management");
+    println!();
+    println!("OPTIONS:");
+    println!("    -h, --help                Show this help message");
+    println!("    -V, --version             Show version");
+    println!();
+    println!("EXAMPLES:");
+    println!("    kizuna discover --timeout 10");
+    println!("    kizuna send ./photo.jpg --peer my-laptop");
+    println!("    kizuna receive --output ~/Downloads --auto-accept");
+    println!("    kizuna exec \"ls -la\" --peer my-server");
+    println!("    kizuna peers --watch");
+    println!("    kizuna clipboard share --enable --peer trusted-laptop");
+    println!("    kizuna stream camera --quality high --record");
+    println!("    kizuna tui");
+    println!("    kizuna hotspot enable --ssid MyHotspot --password secret123");
+    println!("    kizuna hotspot enable --peer <peer-id> --ssid KizunaHotspot  # remote");
+    println!("    kizuna hotspot status --json");
+    println!("    kizuna discover --strategies mdns,udp --timeout 10 --verbose  (legacy)");
+    println!();
+    println!("Run 'kizuna <COMMAND> --help' for command-specific help.");
+}
+
+async fn handle_legacy(args: Vec<String>, command: &str) -> Result<()> {
     match command {
-        // New CLI commands
         "discover" => {
             let timeout = parse_arg(&args, "--timeout").and_then(|s| s.parse().ok());
             let strategies = parse_arg(&args, "--strategies")
@@ -88,12 +327,11 @@ async fn main() -> Result<()> {
             }
         }
         "help" | "--help" | "-h" => {
-            print_help();
+            print_unified_help();
         }
         
         // Legacy commands for backward compatibility
         "discover-legacy" | "legacy-discover" => {
-            // Use the new enhanced discovery system
             let mut manager = DiscoveryManager::new();
             manager.add_strategy(Box::new(UdpDiscovery::new()));
             manager.add_strategy(Box::new(MdnsDiscovery::new()));
@@ -113,14 +351,12 @@ async fn main() -> Result<()> {
             }
         }
         "udp" => {
-            // Legacy UDP mode
             let d = UdpDiscovery::new();
             let peers = d.browse().await?;
             println!("Discovered {} peers via UDP", peers.len());
             for p in peers { println!("- {} @ {}:{}", p.id, p.addr, p.port); }
         }
         "mdns" => {
-            // Legacy mDNS mode
             let d = MdnsDiscovery::new();
             match d.browse().await {
                 Ok(peers) => {
@@ -131,12 +367,11 @@ async fn main() -> Result<()> {
             }
         }
         "auto" | _ => {
-            // Default behavior - show help for unknown commands
             if command != "auto" {
                 println!("Unknown command: {}", command);
                 println!();
             }
-            print_help();
+            print_unified_help();
         }
     }
 
@@ -149,56 +384,4 @@ fn parse_arg<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         .position(|arg| arg == flag)
         .and_then(|pos| args.get(pos + 1))
         .map(|s| s.as_str())
-}
-
-/// Print help information
-fn print_help() {
-    println!("Kizuna Discovery System");
-    println!("A multi-strategy peer discovery system for local and global networks");
-    println!();
-    println!("USAGE:");
-    println!("    kizuna <COMMAND> [OPTIONS]");
-    println!();
-    println!("COMMANDS:");
-    println!("    discover                 Discover peers once and exit");
-    println!("    discover-continuous      Start continuous peer discovery");
-    println!("    announce                 Announce this peer's presence");
-    println!("    test-strategy <NAME>     Test a specific discovery strategy");
-    println!("    benchmark               Benchmark all available strategies");
-    println!("    stats                   Show discovery statistics");
-    println!("    config <SUBCOMMAND>     Configuration management");
-    println!("    help                    Show this help message");
-    println!();
-    println!("DISCOVERY OPTIONS:");
-    println!("    --timeout SECS          Discovery timeout in seconds (default: 5)");
-    println!("    --strategies LIST       Comma-separated list of strategies");
-    println!("    --verbose               Show detailed output");
-    println!();
-    println!("ANNOUNCE OPTIONS:");
-    println!("    --name NAME             Device name for announcements");
-    println!("    --port PORT             Service port number");
-    println!("    --duration SECS         Announce for specified seconds");
-    println!();
-    println!("CONFIG SUBCOMMANDS:");
-    println!("    init                    Create default configuration file");
-    println!("    validate [FILE]         Validate configuration file");
-    println!("    show [FILE]             Show configuration");
-    println!("    sample                  Generate sample configuration");
-    println!();
-    println!("AVAILABLE STRATEGIES:");
-    println!("    mdns                    Multicast DNS (local network)");
-    println!("    udp                     UDP broadcast (local network)");
-    println!("    tcp                     TCP handshake beacon (local network)");
-    println!("    bluetooth               Bluetooth LE (proximity)");
-    println!();
-    println!("EXAMPLES:");
-    println!("    kizuna discover --strategies mdns,udp --timeout 10 --verbose");
-    println!("    kizuna announce --name \"My Device\" --port 8080 --duration 60");
-    println!("    kizuna test-strategy mdns --verbose");
-    println!("    kizuna benchmark --iterations 5 --timeout 3");
-    println!("    kizuna config init");
-    println!("    kizuna config show");
-    println!();
-    println!("For more detailed configuration options, run:");
-    println!("    kizuna config sample");
 }

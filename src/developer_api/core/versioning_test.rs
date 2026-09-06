@@ -1,9 +1,9 @@
 /// Integration tests for the versioning system
 #[cfg(test)]
 mod integration_tests {
-    use super::super::{
+    use crate::developer_api::core::{
         IntegratedVersionManager, ApiVersion, DeprecationInfo, MigrationGuide, MigrationStep,
-        Changelog, ApiChange, ChangeType, CompatibilityMatrixEntry,
+        Changelog, ApiChange, ChangeType, CompatibilityMatrixEntry, CompatibilityLevel,
     };
     use semver::Version;
     
@@ -62,11 +62,11 @@ mod integration_tests {
         
         // Same major version should be backward compatible
         let check = manager.check_compatibility(&v1_0, &v1_1).unwrap();
-        assert_eq!(check.level, super::super::versioning::CompatibilityLevel::BackwardCompatible);
+        assert_eq!(check.level, CompatibilityLevel::BackwardCompatible);
         
         // Different major version should be incompatible
         let check = manager.check_compatibility(&v1_0, &v2_0).unwrap();
-        assert_eq!(check.level, super::super::versioning::CompatibilityLevel::Incompatible);
+        assert_eq!(check.level, CompatibilityLevel::Incompatible);
     }
     
     #[test]

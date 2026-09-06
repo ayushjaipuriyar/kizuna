@@ -31,6 +31,8 @@ pub use notification::{NotificationManager, NotificationCallback, TransferNotifi
 pub use incoming::{IncomingTransferManager, IncomingTransferRequest, IncomingRequestState, TransferResponse, TransferRequestDetails};
 pub use security_integration::{FileTransferSecurity, SecureTransferSession, SecureTransfer};
 pub use transport_integration::{FileTransferTransport, ProtocolConfig, ConnectionPoolStats};
+pub use chunk::ChunkEngineImpl;
+pub use manifest::ManifestBuilderImpl;
 
 use async_trait::async_trait;
 use std::path::PathBuf;

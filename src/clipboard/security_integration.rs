@@ -262,7 +262,7 @@ mod tests {
         
         // Create a test peer
         let test_identity = DeviceIdentity::generate().unwrap();
-        let test_peer_id = test_identity.derive_peer_id();
+        let test_peer_id = test_identity.derive_peer_id().to_string();
         
         // Initially not trusted
         assert!(!integration.verify_peer_trust(&test_peer_id).await.unwrap());
@@ -283,7 +283,7 @@ mod tests {
         
         // Create and trust a test peer
         let test_identity = DeviceIdentity::generate().unwrap();
-        let test_peer_id = test_identity.derive_peer_id();
+        let test_peer_id = test_identity.derive_peer_id().to_string();
         integration.add_trusted_peer(test_peer_id.clone(), "Test Peer".to_string())
             .await
             .unwrap();
@@ -309,7 +309,7 @@ mod tests {
         
         // Create and trust a test peer
         let test_identity = DeviceIdentity::generate().unwrap();
-        let test_peer_id = test_identity.derive_peer_id();
+        let test_peer_id = test_identity.derive_peer_id().to_string();
         integration.add_trusted_peer(test_peer_id.clone(), "Test Peer".to_string())
             .await
             .unwrap();
@@ -345,7 +345,7 @@ mod tests {
         
         // Create an untrusted peer
         let test_identity = DeviceIdentity::generate().unwrap();
-        let test_peer_id = test_identity.derive_peer_id();
+        let test_peer_id = test_identity.derive_peer_id().to_string();
         
         // Create test content
         let content = ClipboardContent::Text(TextContent {
@@ -371,8 +371,8 @@ mod tests {
         assert_eq!(peers.len(), 0);
         
         // Add some peers
-        let peer1 = DeviceIdentity::generate().unwrap().derive_peer_id();
-        let peer2 = DeviceIdentity::generate().unwrap().derive_peer_id();
+        let peer1 = DeviceIdentity::generate().unwrap().derive_peer_id().to_string();
+        let peer2 = DeviceIdentity::generate().unwrap().derive_peer_id().to_string();
         
         integration.add_trusted_peer(peer1.clone(), "Peer 1".to_string()).await.unwrap();
         integration.add_trusted_peer(peer2.clone(), "Peer 2".to_string()).await.unwrap();

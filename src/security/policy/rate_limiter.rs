@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn test_rate_limit_basic() {
         let limiter = RateLimiter::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // First few attempts should succeed
         for _ in 0..5 {
@@ -278,7 +278,7 @@ mod tests {
         };
         
         let limiter = RateLimiter::with_config(config);
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Make 3 attempts
         for _ in 0..3 {
@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn test_manual_unblock() {
         let limiter = RateLimiter::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Exceed rate limit
         for _ in 0..6 {
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn test_attempt_count() {
         let limiter = RateLimiter::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         assert_eq!(limiter.get_attempt_count(&peer_id), 0);
         
@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn test_reset_peer() {
         let limiter = RateLimiter::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Make some attempts
         for _ in 0..3 {

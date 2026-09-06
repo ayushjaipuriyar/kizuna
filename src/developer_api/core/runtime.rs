@@ -43,8 +43,10 @@ impl Default for RuntimeConfig {
 
 /// Async runtime wrapper for Kizuna API with thread-safe access
 pub struct AsyncRuntime {
-    /// The underlying tokio runtime
-    runtime: Arc<Runtime>,
+    /// The underlying tokio runtime (None when reusing current runtime handle)
+    runtime: Option<Arc<Runtime>>,
+    /// Handle for spawning tasks (always available)
+    handle: Handle,
     
     /// Runtime configuration
     config: RuntimeConfig,
@@ -64,6 +66,19 @@ impl AsyncRuntime {
     
     /// Creates a new async runtime with custom configuration
     pub fn with_config(config: RuntimeConfig) -> Result<Self, std::io::Error> {
+        // If we're already inside a tokio runtime, reuse its handle to avoid
+        // "Cannot drop a runtime in a context where blocking is not allowed"
+        if let Ok(handle) = Handle::try_current() {
+            let (shutdown_tx, _) = tokio::sync::broadcast::channel(1);
+            return Ok(Self {
+                runtime: None,
+                handle,
+                config,
+                operation_limiter: Arc::new(Semaphore::new(1000)),
+                shutdown_tx: Arc::new(Mutex::new(Some(shutdown_tx))),
+            });
+        }
+
         let mut builder = Builder::new_multi_thread();
         
         // Configure worker threads
@@ -97,12 +112,14 @@ impl AsyncRuntime {
         }
         
         let runtime = builder.build()?;
+        let handle = runtime.handle().clone();
         
         // Create shutdown channel
         let (shutdown_tx, _) = tokio::sync::broadcast::channel(1);
         
         Ok(Self {
-            runtime: Arc::new(runtime),
+            runtime: Some(Arc::new(runtime)),
+            handle,
             config,
             operation_limiter: Arc::new(Semaphore::new(1000)), // Limit to 1000 concurrent operations
             shutdown_tx: Arc::new(Mutex::new(Some(shutdown_tx))),
@@ -115,7 +132,7 @@ impl AsyncRuntime {
         F: std::future::Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        self.runtime.spawn(future)
+        self.handle.spawn(future)
     }
     
     /// Spawns a future with a timeout
@@ -128,7 +145,7 @@ impl AsyncRuntime {
         F: std::future::Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        self.runtime.spawn(async move {
+        self.handle.spawn(async move {
             tokio::time::timeout(timeout, future).await
         })
     }
@@ -139,7 +156,7 @@ impl AsyncRuntime {
         F: FnOnce() -> R + Send + 'static,
         R: Send + 'static,
     {
-        self.runtime.spawn_blocking(f)
+        self.handle.spawn_blocking(f)
     }
     
     /// Blocks on a future until it completes
@@ -147,12 +164,20 @@ impl AsyncRuntime {
     where
         F: std::future::Future,
     {
-        self.runtime.block_on(future)
+        if let Some(rt) = &self.runtime {
+            rt.block_on(future)
+        } else {
+            // Inside existing runtime, create a separate current_thread runtime for blocking
+            tokio::task::block_in_place(|| {
+                let rt = Builder::new_current_thread().enable_all().build().unwrap();
+                rt.block_on(future)
+            })
+        }
     }
     
     /// Gets a handle to the runtime for spawning tasks from other threads
     pub fn handle(&self) -> Handle {
-        self.runtime.handle().clone()
+        self.handle.clone()
     }
     
     /// Gets the runtime configuration
@@ -191,7 +216,8 @@ impl Default for AsyncRuntime {
 impl Clone for AsyncRuntime {
     fn clone(&self) -> Self {
         Self {
-            runtime: Arc::clone(&self.runtime),
+            runtime: self.runtime.clone(),
+            handle: self.handle.clone(),
             config: self.config.clone(),
             operation_limiter: Arc::clone(&self.operation_limiter),
             shutdown_tx: Arc::clone(&self.shutdown_tx),

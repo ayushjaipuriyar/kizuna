@@ -259,7 +259,7 @@ mod tests {
     
     #[test]
     fn test_invite_code_generation() {
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         let invite = InviteCode::new(peer_id.clone(), 3600);
         
         assert_eq!(invite.code().len(), 8);
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn test_invite_code_validation() {
         let controller = PrivateModeController::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         let invite = controller.generate_invite_code(peer_id.clone(), 3600).unwrap();
         
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn test_allowed_peers() {
         let controller = PrivateModeController::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         assert!(!controller.is_peer_allowed(&peer_id));
         
@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn test_discovery_filtering() {
         let controller = PrivateModeController::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Private mode disabled - allow all
         assert!(controller.should_allow_discovery(&peer_id).unwrap());
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn test_connection_filtering() {
         let controller = PrivateModeController::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Private mode disabled - allow
         assert!(controller.should_allow_connection(&peer_id).unwrap());

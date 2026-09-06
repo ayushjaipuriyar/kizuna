@@ -127,6 +127,7 @@ pub enum CommandType {
     Clipboard,
     TUI,
     Config,
+    Hotspot,
 }
 
 /// TUI application state

@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn test_discovery_allowlist() {
         let manager = AllowlistManager::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Initially not in allowlist
         assert!(!manager.is_in_discovery_allowlist(&peer_id));
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn test_service_permissions() {
         let manager = AllowlistManager::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // Initially no permissions
         assert!(!manager.has_service_permission(&peer_id, ServiceType::Clipboard));
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn test_set_permissions() {
         let manager = AllowlistManager::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         let permissions = ServicePermissions {
             clipboard: true,
@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn test_check_access() {
         let manager = AllowlistManager::new();
-        let peer_id = PeerId::from_string("test_peer").unwrap();
+        let peer_id = PeerId::from_string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
         
         // No access without allowlist entry
         assert!(!manager.check_access(&peer_id, ServiceType::Clipboard).unwrap());

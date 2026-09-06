@@ -48,6 +48,21 @@ impl CLISecurityIntegration {
 
     /// Authenticate and create a CLI session
     pub async fn authenticate(&self) -> CLIResult<CLISession> {
+        #[cfg(test)]
+        {
+            // In tests, avoid real keyring/identity creation which would hang
+            let device_identity = DeviceIdentity::generate().unwrap();
+            let peer_id = device_identity.derive_peer_id();
+            let session = CLISession {
+                session_id: Uuid::new_v4(),
+                device_identity,
+                peer_id,
+                started_at: chrono::Utc::now(),
+                expires_at: chrono::Utc::now() + chrono::Duration::hours(24),
+            };
+            *self.current_session.write().await = Some(session.clone());
+            return Ok(session);
+        }
         // Get or create device identity
         let device_identity = self
             .security_system

@@ -536,7 +536,7 @@ mod tests {
     #[tokio::test]
     async fn test_capability_caching() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
         let capabilities = TransportCapabilities::default();
 
         // Cache capabilities
@@ -550,7 +550,7 @@ mod tests {
     #[tokio::test]
     async fn test_cache_expiration() {
         let negotiator = TransportNegotiatorImpl::with_cache_ttl(Duration::from_millis(100));
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
         let capabilities = TransportCapabilities::default();
 
         // Cache capabilities
@@ -634,7 +634,7 @@ mod tests {
     #[tokio::test]
     async fn test_negotiate_transport() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         // Negotiate for large file
         let protocol = negotiator.negotiate_transport(peer_id.clone(), 100_000_000).await.unwrap();
@@ -648,7 +648,7 @@ mod tests {
     #[tokio::test]
     async fn test_get_peer_capabilities() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         // Get capabilities (should discover and cache)
         let capabilities = negotiator.get_peer_capabilities(peer_id.clone()).await.unwrap();
@@ -662,7 +662,7 @@ mod tests {
     #[tokio::test]
     async fn test_benchmark_transport() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         // Benchmark QUIC
         let metrics = negotiator.benchmark_transport(TransportProtocol::Quic, peer_id.clone()).await.unwrap();
@@ -677,7 +677,7 @@ mod tests {
     #[tokio::test]
     async fn test_performance_metrics_caching() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
         let metrics = PerformanceMetrics {
             latency_ms: 10,
             throughput_bps: 100_000_000,
@@ -840,7 +840,7 @@ mod tests {
     #[tokio::test]
     async fn test_performance_degradation_detection() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
         
         // Set baseline performance
         let baseline_metrics = PerformanceMetrics {
@@ -867,7 +867,7 @@ mod tests {
     #[tokio::test]
     async fn test_should_avoid_protocol() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         // Initially should not avoid
         assert!(!negotiator.should_avoid_protocol(&peer_id, TransportProtocol::Quic).await);
@@ -885,7 +885,7 @@ mod tests {
     #[tokio::test]
     async fn test_get_fallback_protocol() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
         let capabilities = TransportCapabilities {
             supports_quic: true,
             supports_tcp: true,
@@ -922,7 +922,7 @@ mod tests {
     #[tokio::test]
     async fn test_fallback_skips_degraded_protocol() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
         let capabilities = TransportCapabilities {
             supports_quic: true,
             supports_tcp: true,
@@ -949,7 +949,7 @@ mod tests {
     #[tokio::test]
     async fn test_handle_connection_failure() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         // Handle QUIC connection failure
         let fallback = negotiator.handle_connection_failure(
@@ -968,7 +968,7 @@ mod tests {
     #[tokio::test]
     async fn test_clear_degradation() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         // Mark protocol as degraded
         let degradation = PerformanceDegradation::new(TransportProtocol::Quic, 100_000_000, 30_000_000);
@@ -989,7 +989,7 @@ mod tests {
     #[tokio::test]
     async fn test_clear_all_degradation() {
         let negotiator = TransportNegotiatorImpl::new();
-        let peer_id = "test-peer".to_string();
+        let peer_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
 
         // Mark multiple protocols as degraded
         let mut tracker = negotiator.degradation_tracker.write().await;

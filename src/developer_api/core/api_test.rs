@@ -1,9 +1,9 @@
 /// Unit tests for API session management and lifecycle
 #[cfg(test)]
 mod tests {
-    use super::super::api::{KizunaAPI, KizunaInstance, InstanceState};
-    use super::super::config::{KizunaConfig, DiscoveryConfig, SecurityConfig, NetworkConfig};
-    use super::super::error::KizunaError;
+    use crate::developer_api::core::api::{KizunaAPI, KizunaInstance, InstanceState};
+    use crate::developer_api::core::config::{KizunaConfig, DiscoveryConfig, SecurityConfig, NetworkConfig};
+    use crate::developer_api::core::error::KizunaError;
     use std::time::Duration;
 
     /// Helper function to create a test configuration
@@ -15,6 +15,7 @@ mod tests {
             networking: NetworkConfig::default(),
             plugins: Vec::new(),
             runtime_threads: Some(2),
+            ..Default::default()
         }
     }
 
@@ -191,7 +192,7 @@ mod tests {
         let instance = KizunaInstance::new(config).unwrap();
         instance.initialize_systems().await.unwrap();
         
-        use super::super::events::{KizunaEvent, ErrorEvent};
+        use crate::developer_api::core::events::{KizunaEvent, ErrorEvent};
         
         // Emit an event
         let event = KizunaEvent::Error(ErrorEvent {
