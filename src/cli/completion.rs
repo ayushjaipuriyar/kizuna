@@ -379,4 +379,46 @@ mod tests {
         let ps_instructions = CompletionGenerator::get_install_instructions(Shell::PowerShell);
         assert!(ps_instructions.contains("PowerShell"));
     }
+
+    #[test]
+    fn test_bash_generation_contains_kizuna() {
+        let result = CompletionGenerator::generate_bash();
+        assert!(result.is_ok(), "bash generation should succeed");
+        let script = result.unwrap();
+        assert!(script.contains("kizuna"), "bash script should contain kizuna");
+        assert!(!script.is_empty());
+    }
+
+    #[test]
+    fn test_zsh_generation_contains_kizuna() {
+        let result = CompletionGenerator::generate_zsh();
+        assert!(result.is_ok(), "zsh generation should succeed");
+        let script = result.unwrap();
+        assert!(script.contains("kizuna"), "zsh script should contain kizuna");
+        assert!(!script.is_empty());
+    }
+
+    #[test]
+    fn test_fish_generation_contains_kizuna() {
+        let result = CompletionGenerator::generate_fish();
+        assert!(result.is_ok(), "fish generation should succeed");
+        let script = result.unwrap();
+        assert!(script.contains("kizuna"), "fish script should contain kizuna");
+        assert!(!script.is_empty());
+    }
+
+    #[test]
+    fn test_powershell_generation() {
+        let result = CompletionGenerator::generate_powershell();
+        assert!(result.is_ok(), "powershell generation should succeed");
+        let script = result.unwrap();
+        assert!(script.contains("kizuna"), "powershell script should contain kizuna");
+        assert!(!script.is_empty());
+        // Also verify enhanced PowerShell completion contains expected constructs
+        let enhanced = crate::cli::powershell_completion::PowerShellCompletion::generate_enhanced();
+        assert!(enhanced.is_ok());
+        let enhanced_script = enhanced.unwrap();
+        assert!(enhanced_script.contains("Register-ArgumentCompleter"));
+        assert!(enhanced_script.contains("kizuna"));
+    }
 }

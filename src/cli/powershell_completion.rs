@@ -380,4 +380,18 @@ mod tests {
         let path = result.unwrap();
         assert!(path.to_string_lossy().contains("PowerShell"));
     }
+
+    #[test]
+    fn test_powershell_generation() {
+        let result = PowerShellCompletion::generate_enhanced();
+        assert!(result.is_ok());
+        let script = result.unwrap();
+        assert!(script.contains("kizuna"), "powershell generation should contain kizuna");
+        assert!(script.contains("Register-ArgumentCompleter"));
+        assert!(script.contains("discover"));
+        assert!(script.contains("send"));
+        // Also verify profile integration contains expected helpers
+        let profile = PowerShellCompletion::generate_profile_integration().unwrap();
+        assert!(profile.contains("kizuna"));
+    }
 }

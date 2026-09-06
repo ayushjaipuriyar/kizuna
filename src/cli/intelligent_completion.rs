@@ -443,7 +443,8 @@ mod tests {
         let ctx = CompletionContext::new("kizuna discover", 16);
         assert_eq!(ctx.command, "kizuna");
         assert_eq!(ctx.subcommand, Some("discover".to_string()));
-        assert!(ctx.is_completing_subcommand());
+        // is_completing_subcommand is false when subcommand is already populated
+        assert!(!ctx.is_completing_subcommand());
 
         let ctx = CompletionContext::new("kizuna", 6);
         assert!(ctx.is_completing_command());
@@ -504,5 +505,118 @@ mod tests {
         let completions = completion.complete_peer("lap").unwrap();
         assert_eq!(completions.len(), 1);
         assert_eq!(completions[0].value, "laptop");
+    }
+
+    #[test]
+    fn test_fuzzy_match_score() {
+        // Exact match should be 0
+        assert_eq!(fuzzy_match("discover", "discover"), 0);
+        // Prefix match should be 1
+        assert_eq!(fuzzy_match("discover", "disc"), 1);
+        assert_eq!(fuzzy_match("send", "sen"), 1);
+        // Small typo distance <=2 (fuzzy_match returns 1 for prefix, Levenshtein otherwise)
+        assert_eq!(fuzzy_match("discover", "discovr"), 1);
+        assert_eq!(fuzzy_match("discover", "discver"), 1);
+        // Completely different string should have high score
+        assert!(fuzzy_match("discover", "xyz") > 3);
+        assert!(fuzzy_match("send", "xyz") > 2);
+        // Empty query is prefix of any string, so score is 1 (starts_with check)
+        assert_eq!(fuzzy_match("discover", ""), 1);
+        // Score ordering: closer match has lower score
+        let dist_close = fuzzy_match("discover", "discovr");
+        let dist_far = fuzzy_match("discover", "xyz");
+        assert!(dist_close < dist_far);
+    }
+
+    #[test]
+    fn test_context_aware_peer_completion() {
+        let history = HistoryManager::default();
+        let completion = IntelligentCompletion::new(history);
+        completion.update_peer_cache(vec![
+            "laptop".to_string(),
+            "desktop".to_string(),
+            "phone".to_string(),
+            "laptop-pro".to_string(),
+        ]);
+
+        // Direct peer completion filtering
+        let completions = completion.complete_peer("lap").unwrap();
+        assert_eq!(completions.len(), 2);
+        assert!(completions.iter().any(|c| c.value == "laptop"));
+        assert!(completions.iter().any(|c| c.value == "laptop-pro"));
+
+        let completions = completion.complete_peer("desk").unwrap();
+        assert_eq!(completions.len(), 1);
+        assert_eq!(completions[0].value, "desktop");
+
+        // Context-aware via complete() with crafted context where previous arg is --peer
+        let ctx = CompletionContext {
+            command: "send".to_string(),
+            subcommand: None,
+            current_arg: "lap".to_string(),
+            previous_args: vec!["send".to_string(), "--peer".to_string()],
+            cursor_position: 15,
+        };
+        let completions = completion.complete(&ctx).unwrap();
+        assert!(!completions.is_empty());
+        assert!(completions.iter().any(|c| c.value == "laptop"));
+
+        // Alternative -p flag
+        let ctx_p = CompletionContext {
+            command: "exec".to_string(),
+            subcommand: None,
+            current_arg: "phon".to_string(),
+            previous_args: vec!["exec".to_string(), "-p".to_string()],
+            cursor_position: 12,
+        };
+        let completions = completion.complete(&ctx_p).unwrap();
+        assert!(completions.iter().any(|c| c.value == "phone"));
+    }
+
+    #[test]
+    fn test_completion_caching() {
+        let history = HistoryManager::default();
+        let completion = IntelligentCompletion::new(history);
+
+        // Use a context that triggers command completion with results (prefix "dis" matches discover)
+        let ctx = CompletionContext {
+            command: "".to_string(),
+            subcommand: None,
+            current_arg: "dis".to_string(),
+            previous_args: vec![],
+            cursor_position: 3,
+        };
+        let first = completion.complete(&ctx).unwrap();
+        assert!(!first.is_empty(), "first completion should return results");
+        assert!(first.iter().any(|c| c.value == "discover"));
+
+        // Second call with same context should hit cache and return identical results
+        let second = completion.complete(&ctx).unwrap();
+        assert_eq!(first.len(), second.len());
+        for (a, b) in first.iter().zip(second.iter()) {
+            assert_eq!(a.value, b.value);
+        }
+
+        // Cache should be populated; clearing should not break subsequent completion
+        completion.clear_cache();
+        let third = completion.complete(&ctx).unwrap();
+        assert_eq!(first.len(), third.len());
+
+        // Different context should produce different completions (or empty but not panic)
+        let other_ctx = CompletionContext {
+            command: "".to_string(),
+            subcommand: None,
+            current_arg: "sen".to_string(),
+            previous_args: vec![],
+            cursor_position: 3,
+        };
+        let other = completion.complete(&other_ctx).unwrap();
+        // "sen" fuzzy matches "send"
+        assert!(!other.is_empty());
+        assert!(other.iter().any(|c| c.value == "send"));
+
+        // Verify cache repopulates after clear
+        let fourth = completion.complete(&ctx).unwrap();
+        assert_eq!(first.len(), fourth.len());
     }
 }

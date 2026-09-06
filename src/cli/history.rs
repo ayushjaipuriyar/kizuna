@@ -432,4 +432,90 @@ mod tests {
         assert_eq!(stats.most_used_commands[0].0, "kizuna");
         assert_eq!(stats.most_used_commands[0].1, 5);
     }
+
+    #[test]
+    fn test_history_add_and_search() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let history_file = dir.path().join("history");
+        let mut manager = HistoryManager {
+            history_file: history_file.clone(),
+            entries: Vec::new(),
+        };
+
+        manager.add("kizuna discover".to_string()).unwrap();
+        manager.add("kizuna send file.txt".to_string()).unwrap();
+        manager.add("kizuna receive".to_string()).unwrap();
+
+        assert_eq!(manager.get_all().len(), 3);
+        assert!(history_file.exists(), "history file should be created");
+
+        let results = manager.search("discover");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].command, "kizuna discover");
+
+        let results = manager.search("kizuna");
+        assert_eq!(results.len(), 3);
+
+        let results = manager.search("");
+        assert_eq!(results.len(), 3);
+    }
+
+    #[test]
+    fn test_history_fuzzy_search() {
+        let manager = HistoryManager {
+            history_file: PathBuf::new(),
+            entries: vec![
+                HistoryEntry::new("kizuna discover".to_string()),
+                HistoryEntry::new("kizuna send file.txt".to_string()),
+                HistoryEntry::new("kizuna receive".to_string()),
+            ],
+        };
+
+        // Exact match
+        let results = manager.search("kizuna discover");
+        assert!(!results.is_empty());
+        assert_eq!(results[0].command, "kizuna discover");
+
+        // Contains match
+        let results = manager.search("send");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].command, "kizuna send file.txt");
+
+        // Fuzzy match: small typo in full command should still match via Levenshtein distance <=3
+        let results = manager.search("kizuna discovr");
+        assert!(!results.is_empty(), "fuzzy search should find near match for typo");
+        assert!(results.iter().any(|e| e.command == "kizuna discover"));
+
+        // Non-matching query should return empty
+        let results = manager.search("nonexistent_command_xyz");
+        assert!(results.is_empty());
+    }
+
+    #[test]
+    fn test_history_suggestions_tempfile() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let history_file = dir.path().join("history");
+        let mut manager = HistoryManager {
+            history_file,
+            entries: Vec::new(),
+        };
+
+        manager.add("kizuna discover".to_string()).unwrap();
+        manager.add("kizuna discover --watch".to_string()).unwrap();
+        manager.add("kizuna send file.txt".to_string()).unwrap();
+
+        let suggestions = manager.suggest("kizuna d");
+        assert_eq!(suggestions.len(), 2);
+        assert!(suggestions.iter().all(|s| s.to_lowercase().starts_with("kizuna d")));
+
+        let suggestions = manager.suggest("kizuna s");
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0], "kizuna send file.txt");
+
+        let suggestions = manager.suggest("");
+        assert!(suggestions.is_empty(), "empty partial should return no suggestions");
+
+        let suggestions = manager.suggest("kizuna discover");
+        assert!(!suggestions.is_empty());
+    }
 }
