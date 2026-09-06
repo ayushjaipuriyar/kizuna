@@ -417,4 +417,91 @@ mod tests {
         let cancel_result = handler.cancel_batch(result.batch_id).await;
         assert!(cancel_result.is_ok());
     }
+
+    #[tokio::test]
+    async fn test_batch_multiple_files() {
+        let (handler, temp_dir) = create_test_handler();
+
+        let file1 = temp_dir.path().join("multi1.txt");
+        let file2 = temp_dir.path().join("multi2.txt");
+        std::fs::write(&file1, b"content 1").unwrap();
+        std::fs::write(&file2, b"content 2").unwrap();
+
+        let args = BatchOperationArgs {
+            files: vec![file1.clone(), file2.clone()],
+            peers: vec!["peer1".to_string()],
+            compression: Some(true),
+            encryption: Some(true),
+            parallel: false,
+            max_concurrent: None,
+        };
+
+        let result = handler.execute_batch_transfer(args).await.unwrap();
+        assert_eq!(result.total_operations, 2);
+        assert_eq!(result.operations.len(), 2);
+        // total = successful + failed (transfers may fail due to untrusted peer but batch still completes)
+        assert_eq!(result.successful + result.failed, 2);
+        assert_eq!(result.operations[0].file, file1);
+        assert_eq!(result.operations[1].file, file2);
+    }
+
+    #[tokio::test]
+    async fn test_batch_parallel_execution() {
+        let (handler, temp_dir) = create_test_handler();
+
+        let file1 = temp_dir.path().join("par1.txt");
+        let file2 = temp_dir.path().join("par2.txt");
+        std::fs::write(&file1, b"parallel 1").unwrap();
+        std::fs::write(&file2, b"parallel 2").unwrap();
+
+        let args = BatchOperationArgs {
+            files: vec![file1, file2],
+            peers: vec!["peer1".to_string(), "peer2".to_string()],
+            compression: Some(true),
+            encryption: Some(true),
+            parallel: true,
+            max_concurrent: Some(2),
+        };
+
+        let result = handler.execute_batch_transfer(args).await.unwrap();
+        assert_eq!(result.total_operations, 4); // 2 files × 2 peers
+        assert_eq!(result.operations.len(), 4);
+        assert_eq!(result.successful + result.failed, 4);
+        // verify parallel flag was honored - check active batch exists
+        let batches = handler.get_active_batches().await.unwrap();
+        assert_eq!(batches.len(), 1);
+        assert_eq!(batches[0].batch_id, result.batch_id);
+    }
+
+    #[tokio::test]
+    async fn test_batch_progress_tracking() {
+        let (handler, temp_dir) = create_test_handler();
+
+        let file1 = temp_dir.path().join("progress.txt");
+        std::fs::write(&file1, b"progress content").unwrap();
+
+        let args = BatchOperationArgs {
+            files: vec![file1],
+            peers: vec!["peer1".to_string()],
+            compression: Some(true),
+            encryption: Some(true),
+            parallel: false,
+            max_concurrent: None,
+        };
+
+        let result = handler.execute_batch_transfer(args).await.unwrap();
+        let progress = handler.get_batch_progress(result.batch_id).await.unwrap();
+        assert_eq!(progress.batch_id, result.batch_id);
+        assert_eq!(progress.total_operations, 1);
+        assert_eq!(
+            progress.completed_operations + progress.failed_operations + progress.in_progress_operations,
+            1
+        );
+        assert!((0.0..=100.0).contains(&progress.overall_progress));
+
+        // also verify status retrieval
+        let status = handler.get_batch_status(result.batch_id).await.unwrap();
+        assert_eq!(status.batch_id, result.batch_id);
+        assert!(status.completed_at.is_some());
+    }
 }

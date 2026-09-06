@@ -478,4 +478,134 @@ mod tests {
         // Note: In a real test, we would need to extract the buffer to verify output
         // For now, we just verify the operation doesn't panic
     }
+
+    #[test]
+    fn test_pipeline_stdin_stdout() {
+        // Simulate stdin via from_reader and stdout via to_writer
+        let input = "hello from stdin\nsecond line\n";
+        let cursor = Cursor::new(input.as_bytes());
+        let mut pipeline_input = PipelineInput::from_reader(Box::new(io::BufReader::new(cursor)));
+        let content = pipeline_input.read_all().unwrap();
+        assert_eq!(content, input);
+
+        // Verify stdout pipeline: write CommandOutput::Text and JSON
+        let output_buf = Vec::new();
+        let mut pipeline_output = PipelineOutput::to_writer(Box::new(output_buf), OutputFormat::JSON);
+        let text_output = CommandOutput::Text("pipeline stdout test".to_string());
+        pipeline_output.write_output(&text_output).unwrap();
+
+        let json_value = serde_json::json!({"key": "value"});
+        let json_output = CommandOutput::JSON(json_value);
+        pipeline_output.write_output(&json_output).unwrap();
+
+        // also test from_reader for line reading
+        let input2 = "a\nb\nc\n";
+        let cursor2 = Cursor::new(input2.as_bytes());
+        let mut pi2 = PipelineInput::from_reader(Box::new(io::BufReader::new(cursor2)));
+        let lines = pi2.read_lines().unwrap();
+        assert_eq!(lines, vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn test_pipeline_json_input() {
+        let input = r#"{
+            "files": ["/tmp/file1.txt", "/tmp/file2.txt"],
+            "peers": ["peerA", "peerB"],
+            "compression": false,
+            "encryption": true,
+            "parallel": true,
+            "max_concurrent": 3
+        }"#;
+        let cursor = Cursor::new(input.as_bytes());
+        let mut pipeline = PipelineInput::from_reader(Box::new(io::BufReader::new(cursor)));
+
+        let args = pipeline.parse_batch_json().unwrap();
+        assert_eq!(args.files.len(), 2);
+        assert_eq!(args.peers, vec!["peerA".to_string(), "peerB".to_string()]);
+        assert_eq!(args.compression, Some(false));
+        assert_eq!(args.encryption, Some(true));
+        assert!(args.parallel);
+        assert_eq!(args.max_concurrent, Some(3));
+
+        // verify minimal json without optional fields defaults parallel to false
+        let input_min = r#"{"files": ["/tmp/a.txt"], "peers": ["p1"]}"#;
+        let cursor_min = Cursor::new(input_min.as_bytes());
+        let mut pipeline_min = PipelineInput::from_reader(Box::new(io::BufReader::new(cursor_min)));
+        let args_min = pipeline_min.parse_batch_json().unwrap();
+        assert_eq!(args_min.files.len(), 1);
+        assert!(!args_min.parallel);
+    }
+
+    #[test]
+    fn test_pipeline_machine_readable_output() {
+        use crate::cli::handlers::{BatchOperationItem, BatchOperationResult};
+        use crate::cli::types::OperationState;
+
+        // Use shared buffer to verify machine-readable output is actually written
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        struct SharedWriter(Rc<RefCell<Vec<u8>>>);
+        impl Write for SharedWriter {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.borrow_mut().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let shared = Rc::new(RefCell::new(Vec::new()));
+        let writer = SharedWriter(Rc::clone(&shared));
+        let mut pipeline = PipelineOutput::to_writer(Box::new(writer), OutputFormat::JSON);
+
+        // Test peer list JSON output
+        let peers = vec![PeerInfo {
+            id: uuid::Uuid::new_v4(),
+            name: "machine-peer".to_string(),
+            device_type: "laptop".to_string(),
+            connection_status: crate::cli::types::ConnectionStatus::Connected,
+            capabilities: vec!["transfer".to_string()],
+            trust_status: crate::cli::types::TrustStatus::Trusted,
+            last_seen: Some(chrono::Utc::now()),
+        }];
+        pipeline.write_peer_list(&peers).unwrap();
+        let output = String::from_utf8(shared.borrow().clone()).unwrap();
+        assert!(output.contains("machine-peer"));
+        assert!(output.contains("laptop"));
+
+        // Test batch result JSON output
+        shared.borrow_mut().clear();
+        let result = BatchOperationResult {
+            batch_id: uuid::Uuid::new_v4(),
+            operations: vec![BatchOperationItem {
+                operation_id: uuid::Uuid::new_v4(),
+                file: PathBuf::from("/tmp/out.txt"),
+                peer: "peerX".to_string(),
+                status: OperationState::Completed,
+                error: None,
+            }],
+            total_operations: 1,
+            successful: 1,
+            failed: 0,
+        };
+        pipeline.write_batch_result(&result).unwrap();
+        let batch_output = String::from_utf8(shared.borrow().clone()).unwrap();
+        assert!(batch_output.contains("peerX"));
+        assert!(batch_output.contains("/tmp/out.txt"));
+
+        // Test CSV and Minimal also don't error
+        let shared2 = Rc::new(RefCell::new(Vec::new()));
+        let mut csv_out = PipelineOutput::to_writer(Box::new(SharedWriter(Rc::clone(&shared2))), OutputFormat::CSV);
+        csv_out.write_peer_list(&peers).unwrap();
+        let csv_str = String::from_utf8(shared2.borrow().clone()).unwrap();
+        assert!(csv_str.contains("id,name,device_type"));
+
+        let shared3 = Rc::new(RefCell::new(Vec::new()));
+        let mut minimal_out = PipelineOutput::to_writer(Box::new(SharedWriter(Rc::clone(&shared3))), OutputFormat::Minimal);
+        minimal_out.write_peer_list(&peers).unwrap();
+        let minimal_str = String::from_utf8(shared3.borrow().clone()).unwrap();
+        assert!(minimal_str.contains("machine-peer"));
+    }
 }

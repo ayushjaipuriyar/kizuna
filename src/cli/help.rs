@@ -734,4 +734,72 @@ mod tests {
         let results = help.search("peers");
         assert!(results.len() > 0);
     }
+
+    #[test]
+    fn test_help_generation() {
+        let help = HelpSystem::new();
+        // general help
+        let general = help.get_general_help();
+        assert!(general.contains("Kizuna"));
+        assert!(general.contains("USAGE"));
+        assert!(general.contains("COMMANDS"));
+        assert!(general.contains("discover"));
+
+        // per-command help via format_help
+        let formatted = help.format_help("discover").unwrap();
+        assert!(formatted.contains("USAGE"));
+        assert!(formatted.contains("OPTIONS"));
+        assert!(formatted.contains("EXAMPLES"));
+        assert!(formatted.contains("Discover"));
+
+        // get_command_help for existing and missing
+        assert!(help.get_command_help("send").is_ok());
+        assert!(help.get_command_help("nonexistent").is_err());
+    }
+
+    #[test]
+    fn test_man_page_generation() {
+        let help = HelpSystem::new();
+        let page = help.generate_man_page("discover").unwrap();
+        assert!(page.contains(".TH KIZUNA-DISCOVER"));
+        assert!(page.contains(".SH NAME"));
+        assert!(page.contains(".SH SYNOPSIS"));
+        assert!(page.contains(".SH DESCRIPTION"));
+        assert!(page.contains(".SH OPTIONS"));
+        assert!(page.contains(".SH EXAMPLES"));
+        assert!(page.contains(".SH SEE ALSO"));
+
+        // another command
+        let send_page = help.generate_man_page("send").unwrap();
+        assert!(send_page.contains(".TH KIZUNA-SEND"));
+        assert!(send_page.contains("kizuna-send"));
+
+        // error case
+        assert!(help.generate_man_page("unknown").is_err());
+    }
+
+    #[test]
+    fn test_interactive_help() {
+        let help = HelpSystem::new();
+        // search simulates interactive help navigation
+        let results = help.search("discover");
+        assert!(!results.is_empty());
+        assert!(results.iter().any(|r| r.command == "discover"));
+
+        let transfer_results = help.search("transfer");
+        assert!(!transfer_results.is_empty());
+
+        // empty query returns all? check not panics
+        let empty = help.search("");
+        assert!(!empty.is_empty());
+
+        // search with no match returns empty
+        let no_match = help.search("xyznonexistentquery123");
+        assert!(no_match.is_empty());
+
+        // verify search covers description and option matches
+        let opt_results = help.search("--peer");
+        // should find send/exec which have --peer option
+        assert!(opt_results.iter().any(|r| r.match_type == MatchType::Option));
+    }
 }
