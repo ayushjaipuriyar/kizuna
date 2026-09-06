@@ -565,3 +565,259 @@ impl Drop for TUIManager {
         let _ = self.cleanup();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::types::{
+        ConnectionStatus, OperationState, OperationStatus, OperationType, PeerInfo, ProgressInfo,
+        TrustStatus, ViewType,
+    };
+    use crate::cli::tui::widgets::{FileBrowserWidget, FileEntry, PeerListWidget, ProgressWidget};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::{backend::TestBackend, Terminal};
+    use std::path::PathBuf;
+    use uuid::Uuid;
+
+    fn dummy_peer(name: &str) -> PeerInfo {
+        PeerInfo {
+            id: Uuid::new_v4(),
+            name: name.to_string(),
+            device_type: "Laptop".to_string(),
+            connection_status: ConnectionStatus::Connected,
+            capabilities: vec!["file-transfer".to_string()],
+            trust_status: TrustStatus::Trusted,
+            last_seen: Some(chrono::Utc::now()),
+        }
+    }
+
+    fn dummy_operation(peer_id: Uuid) -> OperationStatus {
+        OperationStatus {
+            operation_id: Uuid::new_v4(),
+            operation_type: OperationType::FileTransfer,
+            peer_id,
+            status: OperationState::InProgress,
+            progress: Some(ProgressInfo {
+                current: 50,
+                total: Some(100),
+                rate: Some(1024.0),
+                eta: Some(std::time::Duration::from_secs(10)),
+                message: Some("Transferring".to_string()),
+            }),
+            started_at: chrono::Utc::now(),
+            estimated_completion: None,
+        }
+    }
+
+    fn buffer_to_string(backend: &TestBackend) -> String {
+        let buffer = backend.buffer();
+        let area = buffer.area;
+        let mut out = String::new();
+        for y in 0..area.height {
+            for x in 0..area.width {
+                let cell = buffer.get(x, y);
+                out.push_str(cell.symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    #[test]
+    fn test_app_creation() {
+        let app = TUIApp::new();
+        assert!(app.running);
+        assert_eq!(app.state.current_view, ViewType::PeerList);
+        assert!(app.state.peer_list.is_empty());
+    }
+
+    #[test]
+    fn test_peer_list_widget_render() {
+        let peers = vec![dummy_peer("Alice"), dummy_peer("Bob")];
+        let widget = PeerListWidget::new(peers.clone(), 0);
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.size();
+                widget.render(frame, area);
+            })
+            .unwrap();
+        let content = buffer_to_string(terminal.backend());
+        assert!(
+            content.contains("Alice"),
+            "buffer should contain Alice, got:\n{}",
+            content
+        );
+        assert!(
+            content.contains("Bob"),
+            "buffer should contain Bob, got:\n{}",
+            content
+        );
+    }
+
+    #[test]
+    fn test_file_browser_widget_render() {
+        let entries = vec![
+            FileEntry {
+                name: "file1.txt".to_string(),
+                path: PathBuf::from("/tmp/file1.txt"),
+                is_directory: false,
+                size: Some(1024),
+            },
+            FileEntry {
+                name: "docs".to_string(),
+                path: PathBuf::from("/tmp/docs"),
+                is_directory: true,
+                size: None,
+            },
+        ];
+        let widget = FileBrowserWidget::new(PathBuf::from("/tmp"), entries, 0);
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.size();
+                widget.render(frame, area);
+            })
+            .unwrap();
+        let content = buffer_to_string(terminal.backend());
+        assert!(
+            content.contains("file1.txt"),
+            "buffer should contain file1.txt, got:\n{}",
+            content
+        );
+        assert!(
+            content.contains("docs"),
+            "buffer should contain docs, got:\n{}",
+            content
+        );
+    }
+
+    #[test]
+    fn test_progress_widget_render() {
+        let peer_id = Uuid::new_v4();
+        let op = dummy_operation(peer_id);
+        let peer_str = peer_id.to_string();
+        let widget = ProgressWidget::new(vec![op]);
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.size();
+                widget.render(frame, area);
+            })
+            .unwrap();
+        let content = buffer_to_string(terminal.backend());
+        // Should contain peer id prefix or operation type / status
+        assert!(
+            content.contains(&peer_str[..8]) || content.contains("In Progress") || content.contains("Transfer"),
+            "buffer should contain progress info, got:\n{}",
+            content
+        );
+        // Verify buffer has Active Operations title
+        assert!(
+            content.contains("Active Operations"),
+            "buffer should contain Active Operations title, got:\n{}",
+            content
+        );
+    }
+
+    #[test]
+    fn test_key_navigation() {
+        let mut app = TUIApp::new();
+        let peers = vec![dummy_peer("Alice"), dummy_peer("Bob"), dummy_peer("Charlie")];
+        app.update_peers(peers);
+        // Initially selected index should be 0
+        // Send Down key
+        let down = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        app.handle_key(down).unwrap();
+        // peer_view selected_index should now be 1
+        // We verify via rendering and via internal peer_view state through update/render cycle.
+        // Since peer_view is private, verify by checking that Down again moves selection.
+        let down2 = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        app.handle_key(down2).unwrap();
+        // After two Downs, should be at index 2
+        // Send Up to go back to 1
+        let up = KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
+        app.handle_key(up).unwrap();
+
+        // Verify via TestBackend render: selected peer name should be Bob (index 1) highlighted
+        // We check that render succeeds and buffer contains all peer names (selection still renders all)
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                app.render(frame);
+            })
+            .unwrap();
+        let content = buffer_to_string(terminal.backend());
+        assert!(content.contains("Alice"));
+        assert!(content.contains("Bob"));
+        assert!(content.contains("Charlie"));
+
+        // Directly test widget navigation logic for correctness (mirrors app logic)
+        let mut widget = PeerListWidget::new(
+            vec![dummy_peer("Alice"), dummy_peer("Bob"), dummy_peer("Charlie")],
+            0,
+        );
+        assert_eq!(widget.selected_index, 0);
+        widget.select_next();
+        assert_eq!(widget.selected_index, 1);
+        widget.select_next();
+        assert_eq!(widget.selected_index, 2);
+        widget.select_previous();
+        assert_eq!(widget.selected_index, 1);
+    }
+
+    #[test]
+    fn test_state_updates() {
+        let mut app = TUIApp::new();
+        assert!(app.state.peer_list.is_empty());
+
+        // Push a peer via update_peers
+        let peer = dummy_peer("NewPeer");
+        let peer_name = peer.name.clone();
+        app.update_peers(vec![peer]);
+
+        assert_eq!(app.state.peer_list.len(), 1);
+        assert_eq!(app.state.peer_list[0].name, peer_name);
+
+        // Verify render updates to show new peer
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                app.render(frame);
+            })
+            .unwrap();
+        let content = buffer_to_string(terminal.backend());
+        assert!(
+            content.contains(&peer_name),
+            "buffer should contain NewPeer after state update, got:\n{}",
+            content
+        );
+
+        // Also test operation state update
+        let peer_id = app.state.peer_list[0].id;
+        let op = dummy_operation(peer_id);
+        app.update_operations(vec![op.clone()]);
+        assert_eq!(app.state.active_operations.len(), 1);
+
+        // Switch to TransferProgress view and render should show operation
+        app.state.current_view = ViewType::TransferProgress;
+        let backend2 = TestBackend::new(80, 24);
+        let mut terminal2 = Terminal::new(backend2).unwrap();
+        terminal2
+            .draw(|frame| {
+                app.render(frame);
+            })
+            .unwrap();
+        let content2 = buffer_to_string(terminal2.backend());
+        assert!(
+            content2.contains("Active Operations") || content2.contains("Starting") || content2.contains("In Progress"),
+            "buffer should contain operation info after update, got:\n{}",
+            content2
+        );
+    }
+}
