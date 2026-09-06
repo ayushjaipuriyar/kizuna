@@ -43,6 +43,9 @@ impl CommandValidator {
             CommandType::Config => {
                 Self::validate_config(command, &mut warnings)?;
             }
+            CommandType::Hotspot => {
+                Self::validate_hotspot(command, &mut warnings)?;
+            }
         }
 
         Ok(warnings)
@@ -349,6 +352,42 @@ impl CommandValidator {
         Ok(())
     }
 
+    fn validate_hotspot(
+        command: &ParsedCommand,
+        warnings: &mut Vec<ValidationWarning>,
+    ) -> CLIResult<()> {
+        match command.subcommand.as_deref() {
+            Some("enable") => {
+                if let Some(p) = command.get_option("password") {
+                    if p.len() < 8 {
+                        return Err(CLIError::InvalidArgumentValue {
+                            arg: "password".to_string(),
+                            reason: "password must be >= 8 chars".to_string(),
+                        });
+                    }
+                }
+                if let Some(peer) = command.get_option("peer") {
+                    warnings.push(ValidationWarning {
+                        field: "peer".to_string(),
+                        message: format!("Hotspot will be enabled remotely on peer {}", peer),
+                        suggestion: Some("Remote peer must trust you for hotspot.enable".to_string()),
+                    });
+                }
+            }
+            Some("disable") => {}
+            Some("status") => {}
+            Some(other) => {
+                return Err(CLIError::InvalidCommand(format!("unknown hotspot subcommand: {}", other)));
+            }
+            None => {
+                return Err(CLIError::MissingArgument(
+                    "subcommand - specify 'enable', 'disable', or 'status'".to_string(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn validate_tui(
         _command: &ParsedCommand,
         _warnings: &mut Vec<ValidationWarning>,
@@ -400,7 +439,7 @@ impl CommandValidator {
     pub fn suggest_similar_commands(invalid: &str) -> Vec<String> {
         let commands = vec![
             "discover", "send", "receive", "stream", "exec", "peers", "status", "clipboard",
-            "tui", "config",
+            "tui", "config", "hotspot",
         ];
 
         let mut suggestions: Vec<(String, usize)> = commands
@@ -429,6 +468,7 @@ impl CommandValidator {
             CommandType::Clipboard => vec!["peer", "enable", "disable"],
             CommandType::TUI => vec![],
             CommandType::Config => vec!["key", "value"],
+            CommandType::Hotspot => vec!["ssid", "password", "band", "hidden", "duration", "peer"],
         };
 
         let mut suggestions: Vec<(String, usize)> = options
@@ -495,6 +535,11 @@ impl CommandValidator {
             CommandType::Config => {
                 "Manage Kizuna configuration. Use 'config get <key>' to view settings, \
                  'config set <key> <value>' to change settings, and 'config list' to view all."
+                    .to_string()
+            }
+            CommandType::Hotspot => {
+                "Manage WiFi hotspot. Use 'hotspot enable [--ssid SSID] [--password PASS] [--peer PEER]' \
+                 to enable locally or remotely, 'hotspot disable [--peer PEER]' and 'hotspot status'."
                     .to_string()
             }
         }
@@ -586,5 +631,89 @@ mod tests {
         assert_eq!(levenshtein_distance("discover", "discover"), 0);
         assert_eq!(levenshtein_distance("discover", "discver"), 1);
         assert_eq!(levenshtein_distance("send", "end"), 1);
+    }
+
+    // --- Task 2.2: required validator tests ---
+
+    #[test]
+    fn test_invalid_timeout_zero_returns_error() {
+        let mut command = ParsedCommand::new(CommandType::Discover);
+        command.options.insert("timeout".to_string(), "0".to_string());
+        let result = CommandValidator::validate(&command);
+        assert!(result.is_err(), "expected error for timeout 0");
+        let err = result.unwrap_err();
+        assert!(
+            err.to_string().contains("timeout"),
+            "error should mention timeout, got: {}",
+            err
+        );
+    }
+
+    #[test]
+    fn test_invalid_timeout_abc_returns_error() {
+        let mut command = ParsedCommand::new(CommandType::Discover);
+        command.options.insert("timeout".to_string(), "abc".to_string());
+        let result = CommandValidator::validate(&command);
+        assert!(result.is_err(), "expected error for timeout abc");
+        let err = result.unwrap_err();
+        assert!(
+            err.to_string().contains("timeout"),
+            "error should mention timeout, got: {}",
+            err
+        );
+    }
+
+    #[test]
+    fn test_large_timeout_warning() {
+        let mut command = ParsedCommand::new(CommandType::Discover);
+        command.options.insert("timeout".to_string(), "500".to_string());
+        let result = CommandValidator::validate(&command);
+        assert!(result.is_ok(), "large timeout should be Ok with warning: {:?}", result.err());
+        let warnings = result.unwrap();
+        assert!(!warnings.is_empty(), "expected warning for large timeout");
+        let timeout_warning = warnings.iter().find(|w| w.field == "timeout");
+        assert!(
+            timeout_warning.is_some(),
+            "expected timeout warning, got: {:?}",
+            warnings
+        );
+        assert!(timeout_warning.unwrap().message.contains("very long"));
+    }
+
+    #[test]
+    fn test_suggest_corrections_discver_to_discover() {
+        let suggestions = CommandValidator::suggest_similar_commands("discver");
+        assert!(
+            !suggestions.is_empty(),
+            "expected suggestions for discver"
+        );
+        assert!(
+            suggestions.contains(&"discover".to_string()),
+            "expected discover in suggestions, got: {:?}",
+            suggestions
+        );
+    }
+
+    #[test]
+    fn test_context_aware_help_generation() {
+        let parsed = ParsedCommand::new(CommandType::Discover);
+        let help = CommandValidator::generate_contextual_help(&parsed);
+        assert!(!help.is_empty(), "help should not be empty");
+        assert!(
+            help.to_lowercase().contains("discover"),
+            "help should mention discover, got: {}",
+            help
+        );
+
+        // Also check another command's help is distinct
+        let parsed_send = ParsedCommand::new(CommandType::Send);
+        let help_send = CommandValidator::generate_contextual_help(&parsed_send);
+        assert!(!help_send.is_empty());
+        assert!(
+            help_send.to_lowercase().contains("send"),
+            "send help should mention send, got: {}",
+            help_send
+        );
+        assert_ne!(help, help_send, "different commands should have different help");
     }
 }

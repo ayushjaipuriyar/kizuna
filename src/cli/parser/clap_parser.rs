@@ -32,6 +32,7 @@ impl ClapCommandParser {
             Some(("clipboard", sub_m)) => (CommandType::Clipboard, sub_m),
             Some(("tui", sub_m)) => (CommandType::TUI, sub_m),
             Some(("config", sub_m)) => (CommandType::Config, sub_m),
+            Some(("hotspot", sub_m)) => (CommandType::Hotspot, sub_m),
             _ => {
                 return Err(CLIError::InvalidCommand(
                     "No valid command provided".to_string(),
@@ -58,20 +59,21 @@ impl ClapCommandParser {
         parsed: &mut ParsedCommand,
         matches: &ArgMatches,
     ) -> CLIResult<()> {
-        // Extract common options
-        if let Some(format) = matches.get_one::<String>("format") {
+        // Extract common options - use try_get_one so unknown ids don't panic
+        // (different subcommands define different sets of common flags)
+        if let Ok(Some(format)) = matches.try_get_one::<String>("format") {
             parsed.options.insert("format".to_string(), format.clone());
         }
 
-        if matches.get_flag("json") {
+        if let Ok(Some(true)) = matches.try_get_one::<bool>("json") {
             parsed.flags.insert("json".to_string());
         }
 
-        if matches.get_flag("verbose") {
+        if let Ok(Some(true)) = matches.try_get_one::<bool>("verbose") {
             parsed.flags.insert("verbose".to_string());
         }
 
-        if matches.get_flag("quiet") {
+        if let Ok(Some(true)) = matches.try_get_one::<bool>("quiet") {
             parsed.flags.insert("quiet".to_string());
         }
 
@@ -87,6 +89,7 @@ impl ClapCommandParser {
             CommandType::Clipboard => self.extract_clipboard_data(parsed, matches)?,
             CommandType::TUI => self.extract_tui_data(parsed, matches)?,
             CommandType::Config => self.extract_config_data(parsed, matches)?,
+            CommandType::Hotspot => self.extract_hotspot_data(parsed, matches)?,
         }
 
         Ok(())
@@ -292,6 +295,35 @@ impl ClapCommandParser {
 
         Ok(())
     }
+
+    fn extract_hotspot_data(
+        &self,
+        parsed: &mut ParsedCommand,
+        matches: &ArgMatches,
+    ) -> CLIResult<()> {
+        if let Some((sub_name, sub_matches)) = matches.subcommand() {
+            parsed.subcommand = Some(sub_name.to_string());
+            if let Ok(Some(ssid)) = sub_matches.try_get_one::<String>("ssid") {
+                parsed.options.insert("ssid".to_string(), ssid.clone());
+            }
+            if let Ok(Some(password)) = sub_matches.try_get_one::<String>("password") {
+                parsed.options.insert("password".to_string(), password.clone());
+            }
+            if let Ok(Some(band)) = sub_matches.try_get_one::<String>("band") {
+                parsed.options.insert("band".to_string(), band.clone());
+            }
+            if let Ok(Some(duration)) = sub_matches.try_get_one::<String>("duration") {
+                parsed.options.insert("duration".to_string(), duration.clone());
+            }
+            if let Ok(Some(peer)) = sub_matches.try_get_one::<String>("peer") {
+                parsed.options.insert("peer".to_string(), peer.clone());
+            }
+            if let Ok(Some(true)) = sub_matches.try_get_one::<bool>("hidden") {
+                parsed.flags.insert("hidden".to_string());
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for ClapCommandParser {
@@ -399,6 +431,25 @@ fn build_cli() -> Command {
         .subcommand(build_clipboard_command())
         .subcommand(build_tui_command())
         .subcommand(build_config_command())
+        .subcommand(build_hotspot_command())
+}
+
+fn build_hotspot_command() -> Command {
+    Command::new("hotspot")
+        .about("Manage WiFi hotspot (enable/disable remotely)")
+        .long_about("Create or manage a WiFi hotspot. Supports local and remote (via trusted peer) control.")
+        .subcommand(
+            Command::new("enable")
+                .about("Enable hotspot")
+                .arg(Arg::new("ssid").long("ssid").value_name("SSID").help("Hotspot SSID (default: auto)"))
+                .arg(Arg::new("password").long("password").value_name("PASS").help("WPA2 password (min 8 chars, default: auto)"))
+                .arg(Arg::new("band").long("band").value_name("BAND").value_parser(["auto", "2g", "5g", "6g"]).help("Band selection"))
+                .arg(Arg::new("hidden").long("hidden").action(ArgAction::SetTrue).help("Hidden SSID"))
+                .arg(Arg::new("duration").long("duration").value_name("SECS").help("Auto-disable after N seconds"))
+                .arg(Arg::new("peer").long("peer").value_name("PEER").help("Remote peer ID to enable hotspot on (requires trust)"))
+        )
+        .subcommand(Command::new("disable").about("Disable hotspot").arg(Arg::new("peer").long("peer").value_name("PEER").help("Remote peer ID")))
+        .subcommand(Command::new("status").about("Show hotspot status"))
 }
 
 fn build_discover_command() -> Command {
@@ -448,6 +499,20 @@ fn build_discover_command() -> Command {
                 .long("json")
                 .action(ArgAction::SetTrue)
                 .help("Output in JSON format (shorthand for --format json)")
+        )
+        .arg(
+            Arg::new("verbose")
+                .short('v')
+                .long("verbose")
+                .action(ArgAction::SetTrue)
+                .help("Show detailed output")
+        )
+        .arg(
+            Arg::new("quiet")
+                .short('q')
+                .long("quiet")
+                .action(ArgAction::SetTrue)
+                .help("Suppress non-essential output")
         )
 }
 
@@ -848,5 +913,128 @@ mod tests {
         assert_eq!(levenshtein_distance("discover", "discver"), 1);
         assert_eq!(levenshtein_distance("send", "end"), 1);
         assert_eq!(levenshtein_distance("abc", "xyz"), 3);
+    }
+
+    // --- Task 2.1: required parser unit tests ---
+
+    #[tokio::test]
+    async fn test_parse_discover_with_all_options() {
+        let parser = ClapCommandParser::new();
+        let args = vec![
+            "kizuna".to_string(),
+            "discover".to_string(),
+            "--type".to_string(),
+            "desktop".to_string(),
+            "--name".to_string(),
+            "test".to_string(),
+            "--timeout".to_string(),
+            "5".to_string(),
+            "--json".to_string(),
+        ];
+        let result = parser.parse_args(args).await;
+        assert!(result.is_ok(), "parse discover failed: {:?}", result.err());
+        let parsed = result.unwrap();
+        assert_eq!(parsed.command, CommandType::Discover);
+        assert_eq!(parsed.get_option("type"), Some(&"desktop".to_string()));
+        assert_eq!(parsed.get_option("name"), Some(&"test".to_string()));
+        assert_eq!(parsed.get_option("timeout"), Some(&"5".to_string()));
+        assert!(parsed.has_flag("json"));
+    }
+
+    #[tokio::test]
+    async fn test_parse_send_with_files_and_peer() {
+        let parser = ClapCommandParser::new();
+        let args = vec![
+            "kizuna".to_string(),
+            "send".to_string(),
+            "file1.txt".to_string(),
+            "file2.txt".to_string(),
+            "--peer".to_string(),
+            "laptop".to_string(),
+        ];
+        let result = parser.parse_args(args).await;
+        assert!(result.is_ok(), "parse send failed: {:?}", result.err());
+        let parsed = result.unwrap();
+        assert_eq!(parsed.command, CommandType::Send);
+        assert_eq!(parsed.arguments.len(), 2);
+        assert_eq!(parsed.arguments[0], "file1.txt");
+        assert_eq!(parsed.arguments[1], "file2.txt");
+        assert_eq!(parsed.get_option("peer"), Some(&"laptop".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_parse_receive_with_output_and_auto_accept() {
+        let parser = ClapCommandParser::new();
+        let args = vec![
+            "kizuna".to_string(),
+            "receive".to_string(),
+            "--output".to_string(),
+            "/tmp/downloads".to_string(),
+            "--auto-accept".to_string(),
+        ];
+        let result = parser.parse_args(args).await;
+        assert!(result.is_ok(), "parse receive failed: {:?}", result.err());
+        let parsed = result.unwrap();
+        assert_eq!(parsed.command, CommandType::Receive);
+        assert_eq!(
+            parsed.get_option("output"),
+            Some(&"/tmp/downloads".to_string())
+        );
+        assert!(parsed.has_flag("auto-accept"));
+    }
+
+    #[tokio::test]
+    async fn test_parse_clipboard_share_with_peer() {
+        let parser = ClapCommandParser::new();
+        let args = vec![
+            "kizuna".to_string(),
+            "clipboard".to_string(),
+            "share".to_string(),
+            "--peer".to_string(),
+            "phone".to_string(),
+        ];
+        let result = parser.parse_args(args).await;
+        assert!(result.is_ok(), "parse clipboard share failed: {:?}", result.err());
+        let parsed = result.unwrap();
+        assert_eq!(parsed.command, CommandType::Clipboard);
+        assert_eq!(parsed.subcommand, Some("share".to_string()));
+        assert_eq!(parsed.get_option("peer"), Some(&"phone".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_parse_stream_camera_with_quality() {
+        let parser = ClapCommandParser::new();
+        let args = vec![
+            "kizuna".to_string(),
+            "stream".to_string(),
+            "camera".to_string(),
+            "--quality".to_string(),
+            "high".to_string(),
+        ];
+        let result = parser.parse_args(args).await;
+        assert!(result.is_ok(), "parse stream camera failed: {:?}", result.err());
+        let parsed = result.unwrap();
+        assert_eq!(parsed.command, CommandType::Stream);
+        assert_eq!(parsed.subcommand, Some("camera".to_string()));
+        assert_eq!(parsed.get_option("quality"), Some(&"high".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_parse_exec_with_command_and_peer() {
+        let parser = ClapCommandParser::new();
+        let args = vec![
+            "kizuna".to_string(),
+            "exec".to_string(),
+            "ls -la".to_string(),
+            "--peer".to_string(),
+            "server".to_string(),
+        ];
+        let result = parser.parse_args(args).await;
+        assert!(result.is_ok(), "parse exec failed: {:?}", result.err());
+        let parsed = result.unwrap();
+        assert_eq!(parsed.command, CommandType::Exec);
+        assert_eq!(parsed.arguments.len(), 1);
+        assert_eq!(parsed.arguments[0], "ls -la");
+        assert_eq!(parsed.get_option("peer"), Some(&"server".to_string()));
     }
 }
