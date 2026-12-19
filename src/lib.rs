@@ -17,6 +17,7 @@ pub mod presence;
 pub mod storage;
 #[cfg(feature = "analytics")]
 pub mod analytics;
+pub mod companion;
 
 pub use discovery::*;
 pub use transport::*;
