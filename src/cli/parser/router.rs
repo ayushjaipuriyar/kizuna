@@ -115,6 +115,7 @@ impl CommandRouter {
             filter_name: context.get_option("name").cloned(),
             timeout: context.get_option("timeout").and_then(|s| s.parse::<u64>().ok()),
             continuous: context.has_flag("watch"),
+            tailnet: context.has_flag("tailnet"),
         };
         let format = context.get_option("format").map(|s| s.as_str()).unwrap_or("table");
         let is_json = context.has_flag("json") || format == "json";

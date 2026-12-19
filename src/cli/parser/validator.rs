@@ -458,7 +458,7 @@ impl CommandValidator {
     /// Suggest similar option names for typos
     pub fn suggest_similar_options(invalid: &str, command_type: CommandType) -> Vec<String> {
         let options = match command_type {
-            CommandType::Discover => vec!["type", "name", "timeout", "watch", "format", "json"],
+            CommandType::Discover => vec!["type", "name", "timeout", "watch", "tailnet", "format", "json"],
             CommandType::Send => vec!["peer", "no-compression", "no-encryption", "verbose"],
             CommandType::Receive => vec!["output", "auto-accept", "from"],
             CommandType::Stream => vec!["camera", "quality", "record", "output"],

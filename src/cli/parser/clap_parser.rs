@@ -116,6 +116,10 @@ impl ClapCommandParser {
             parsed.flags.insert("watch".to_string());
         }
 
+        if matches.get_flag("tailnet") {
+            parsed.flags.insert("tailnet".to_string());
+        }
+
         Ok(())
     }
 
@@ -484,6 +488,12 @@ fn build_discover_command() -> Command {
                 .long("watch")
                 .action(ArgAction::SetTrue)
                 .help("Continuously watch for peers")
+        )
+        .arg(
+            Arg::new("tailnet")
+                .long("tailnet")
+                .action(ArgAction::SetTrue)
+                .help("Discover peers over your Tailscale tailnet (works across networks)")
         )
         .arg(
             Arg::new("format")

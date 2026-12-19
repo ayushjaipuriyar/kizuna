@@ -121,6 +121,14 @@ impl Default for DiscoveryConfigFile {
             },
         });
 
+        // Default Tailnet configuration (opt-in: requires Tailscale)
+        strategies.insert("tailnet".to_string(), StrategyConfigFile {
+            enabled: false,
+            priority: 90,
+            timeout_secs: None,
+            parameters: HashMap::new(),
+        });
+
         Self {
             discovery: GlobalDiscoveryConfig {
                 auto_select: true,

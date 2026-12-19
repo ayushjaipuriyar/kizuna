@@ -121,6 +121,15 @@ impl DiscoverHandler {
         }
         let start_time = Instant::now();
 
+        // --tailnet: discover over the Tailscale tailnet only, pinned so
+        // auto-selection cannot pick a LAN strategy instead.
+        if args.tailnet {
+            let mut config = self.discovery.get_config().clone();
+            config.enabled_strategies = vec!["tailnet".to_string()];
+            config.auto_select = false;
+            self.discovery.update_config(config);
+        }
+
         // Initialize discovery system with timeout guard
         match tokio::time::timeout(Duration::from_secs(5), self.discovery.initialize()).await {
             Ok(Ok(())) => {},
@@ -426,6 +435,7 @@ mod tests {
             filter_name: None,
             timeout: Some(2),
             continuous: false,
+            tailnet: false,
         };
 
         let result = handler.handle_discover(args).await;
@@ -441,6 +451,7 @@ mod tests {
             filter_name: Some("test".to_string()),
             timeout: Some(1),
             continuous: false,
+            tailnet: false,
         };
 
         let result = handler.handle_discover(args).await;
@@ -469,6 +480,7 @@ mod tests {
             filter_name: Some("test".to_string()),
             timeout: Some(1),
             continuous: false,
+            tailnet: false,
         };
 
         let result = handler.handle_discover(args).await;

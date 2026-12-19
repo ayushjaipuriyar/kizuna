@@ -132,6 +132,12 @@ impl KizunaDiscovery {
                         self.manager.add_strategy(Box::new(strategy));
                     }
                 }
+                "tailnet" => {
+                    let strategy = crate::discovery::strategies::tailnet::TailnetDiscovery::new();
+                    if strategy.is_available() {
+                        self.manager.add_strategy(Box::new(strategy));
+                    }
+                }
 
                 _ => {
                     return Err(DiscoveryError::StrategyUnavailable {

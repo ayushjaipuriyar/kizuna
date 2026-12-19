@@ -51,6 +51,8 @@ pub struct DiscoverArgs {
     pub filter_name: Option<String>,
     pub timeout: Option<u64>,
     pub continuous: bool,
+    /// Discover over the Tailscale tailnet instead of the local network.
+    pub tailnet: bool,
 }
 
 /// Discover command result
