@@ -12,6 +12,7 @@ pub mod command_execution;
 pub mod platform;
 pub mod hotspot;
 pub mod device_control;
+pub mod media_control;
 
 pub use discovery::*;
 pub use transport::*;

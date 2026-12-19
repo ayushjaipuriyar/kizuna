@@ -5,8 +5,9 @@
 
 use crate::cli::error::{CLIError, CLIResult};
 use crate::device_control::{
-    platform_controller, BatteryState, DeviceCapability, DeviceController, DeviceError,
+    platform_controller, BatteryState, DeviceCapability, DeviceController,
 };
+use crate::media_control::{platform_media_controller, MediaController};
 use std::collections::HashMap;
 
 /// Arguments for the device command.
@@ -42,7 +43,7 @@ impl DeviceReport {
     }
 }
 
-fn to_cli_error(err: DeviceError) -> CLIError {
+fn to_cli_error<E: std::fmt::Display>(err: E) -> CLIError {
     CLIError::ExecutionError(err.to_string())
 }
 
@@ -67,17 +68,29 @@ fn format_battery(battery: &BatteryState) -> String {
 /// Handler for device control commands.
 pub struct DeviceHandler {
     controller: Box<dyn DeviceController>,
+    media: Box<dyn MediaController>,
 }
 
 impl DeviceHandler {
     pub fn new() -> Self {
         Self {
             controller: platform_controller(),
+            media: platform_media_controller(),
         }
     }
 
     pub fn with_controller(controller: Box<dyn DeviceController>) -> Self {
-        Self { controller }
+        Self {
+            controller,
+            media: platform_media_controller(),
+        }
+    }
+
+    pub fn with_controllers(
+        controller: Box<dyn DeviceController>,
+        media: Box<dyn MediaController>,
+    ) -> Self {
+        Self { controller, media }
     }
 
     pub async fn handle(&mut self, args: DeviceArgs) -> CLIResult<DeviceReport> {
@@ -187,6 +200,36 @@ impl DeviceHandler {
                     Ok(report.row("low_power_mode", on.to_string()))
                 }
             },
+            "media" => {
+                if args.flags.iter().any(|f| f == "pause") {
+                    let paused = self.media.pause_all().await.map_err(to_cli_error)?;
+                    Ok(report.row("paused", paused.to_string()))
+                } else if args.flags.iter().any(|f| f == "resume") {
+                    let resumed = self.media.resume_all().await.map_err(to_cli_error)?;
+                    Ok(report.row("resumed", resumed.to_string()))
+                } else if args.flags.iter().any(|f| f == "toggle") {
+                    self.media.toggle().await.map_err(to_cli_error)?;
+                    Ok(report.row("media", "toggled"))
+                } else {
+                    let players = self.media.now_playing().await.map_err(to_cli_error)?;
+                    if players.is_empty() {
+                        return Ok(report.row("media", "nothing playing"));
+                    }
+                    let mut report = report;
+                    for player in players {
+                        report = report.row(
+                            player.app,
+                            format!(
+                                "{} - {} ({})",
+                                player.title,
+                                player.artist,
+                                if player.playing { "playing" } else { "paused" }
+                            ),
+                        );
+                    }
+                    Ok(report)
+                }
+            }
             "lock" => {
                 controller.lock_screen().await.map_err(to_cli_error)?;
                 Ok(report.row("screen", "locked"))
@@ -274,5 +317,39 @@ mod tests {
     async fn test_unknown_subcommand() {
         let mut handler = DeviceHandler::with_controller(Box::new(MockController));
         assert!(handler.handle(args("nope")).await.is_err());
+    }
+
+    struct MockMedia;
+
+    #[async_trait]
+    impl MediaController for MockMedia {
+        fn platform_name(&self) -> &'static str {
+            "mock"
+        }
+        async fn now_playing(&self) -> crate::media_control::MediaResult<Vec<crate::media_control::NowPlaying>> {
+            Ok(vec![crate::media_control::NowPlaying {
+                app: "Spotify".to_string(),
+                title: "Track".to_string(),
+                artist: "Artist".to_string(),
+                playing: true,
+            }])
+        }
+        async fn pause_all(&self) -> crate::media_control::MediaResult<usize> {
+            Ok(1)
+        }
+    }
+
+    #[tokio::test]
+    async fn test_media_status_and_pause() {
+        let mut handler =
+            DeviceHandler::with_controllers(Box::new(MockController), Box::new(MockMedia));
+
+        let report = handler.handle(args("media")).await.unwrap();
+        assert_eq!(report.rows[0].0, "Spotify");
+
+        let mut pause_args = args("media");
+        pause_args.flags.push("pause".to_string());
+        let report = handler.handle(pause_args).await.unwrap();
+        assert_eq!(report.rows, vec![("paused".to_string(), "1".to_string())]);
     }
 }

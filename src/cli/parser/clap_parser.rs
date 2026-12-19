@@ -341,7 +341,7 @@ impl ClapCommandParser {
             if let Ok(Some(set)) = sub_matches.try_get_one::<String>("set") {
                 parsed.options.insert("set".to_string(), set.clone());
             }
-            for flag in ["on", "off"] {
+            for flag in ["on", "off", "pause", "resume", "toggle"] {
                 if let Ok(Some(true)) = sub_matches.try_get_one::<bool>(flag) {
                     parsed.flags.insert(flag.to_string());
                 }
@@ -493,6 +493,13 @@ fn build_device_command() -> Command {
                 .about("Get or set low power mode")
                 .arg(Arg::new("on").long("on").action(ArgAction::SetTrue).help("Enable"))
                 .arg(Arg::new("off").long("off").action(ArgAction::SetTrue).help("Disable")),
+        )
+        .subcommand(
+            Command::new("media")
+                .about("Inspect and control media playback")
+                .arg(Arg::new("pause").long("pause").action(ArgAction::SetTrue).help("Pause all players"))
+                .arg(Arg::new("resume").long("resume").action(ArgAction::SetTrue).help("Resume paused players"))
+                .arg(Arg::new("toggle").long("toggle").action(ArgAction::SetTrue).help("Toggle play/pause")),
         )
         .subcommand(Command::new("lock").about("Lock the screen"))
 }

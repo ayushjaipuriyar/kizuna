@@ -424,7 +424,7 @@ impl CommandValidator {
         if let Some(sub) = command.subcommand.as_deref() {
             match sub {
                 "status" | "volume" | "mute" | "battery" | "bluetooth" | "wifi" | "lowpower"
-                | "lock" => {}
+                | "lock" | "media" => {}
                 other => {
                     return Err(CLIError::InvalidCommand(format!(
                         "unknown device subcommand: {}",
@@ -515,7 +515,7 @@ impl CommandValidator {
             CommandType::TUI => vec![],
             CommandType::Config => vec!["key", "value"],
             CommandType::Hotspot => vec!["ssid", "password", "band", "hidden", "duration", "peer"],
-            CommandType::Device => vec!["set", "on", "off", "format", "json"],
+            CommandType::Device => vec!["set", "on", "off", "pause", "resume", "toggle", "format", "json"],
         };
 
         let mut suggestions: Vec<(String, usize)> = options
