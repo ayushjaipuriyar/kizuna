@@ -131,8 +131,9 @@ impl ProgressTracker {
             // Update bytes transferred
             session.progress.bytes_transferred = bytes_transferred;
 
-            // Calculate current speed
-            if elapsed.as_secs() > 0 {
+            // Calculate current speed (sub-second aware: updates often
+            // arrive milliseconds apart)
+            if elapsed.as_secs_f64() > 0.0 {
                 let bytes_since_last = bytes_transferred.saturating_sub(
                     session.speed_samples.last().map(|s| s.bytes_transferred).unwrap_or(0)
                 );

@@ -75,8 +75,8 @@ pub struct SecuritySession {
     recv_key: SecureKey<32>,
     /// Nonce counter for sending (prevents reuse)
     send_nonce_counter: u64,
-    /// Nonce counter for receiving (prevents replay)
-    recv_nonce_counter: u64,
+    /// Nonce counter for receiving (prevents replay); `None` until the first message.
+    recv_nonce_counter: Option<u64>,
     /// Timestamp when session was created
     created_at: u64,
     /// Timestamp of last key rotation
@@ -101,27 +101,25 @@ impl SecuritySession {
             send_key: SecureKey::new(send_key),
             recv_key: SecureKey::new(recv_key),
             send_nonce_counter: 0,
-            recv_nonce_counter: 0,
+            recv_nonce_counter: None,
             created_at: now,
             last_rotation: now,
         })
     }
     
-    /// Derive session keys from shared secret using HKDF-like construction
+    /// Derive session keys from shared secret using HKDF-like construction.
+    ///
+    /// Both directions currently use the same key: this layer has no peer
+    /// role information (who initiated), which directional keys would need.
+    /// The per-direction nonce counters still prevent nonce reuse and replay.
     fn derive_session_keys(shared_secret: &[u8; 32]) -> SecurityResult<([u8; 32], [u8; 32])> {
-        // Use HMAC-SHA256 as a KDF (simplified HKDF)
         use hmac::Mac;
-        let mut send_mac = <HmacSha256 as Mac>::new_from_slice(shared_secret)
+        let mut key_mac = <HmacSha256 as Mac>::new_from_slice(shared_secret)
             .map_err(|e| EncryptionError::KeyExchangeFailed(format!("HMAC init failed: {}", e)))?;
-        send_mac.update(b"kizuna-send-key-v1");
-        let send_key: [u8; 32] = send_mac.finalize().into_bytes().into();
-        
-        let mut recv_mac = <HmacSha256 as Mac>::new_from_slice(shared_secret)
-            .map_err(|e| EncryptionError::KeyExchangeFailed(format!("HMAC init failed: {}", e)))?;
-        recv_mac.update(b"kizuna-recv-key-v1");
-        let recv_key: [u8; 32] = recv_mac.finalize().into_bytes().into();
-        
-        Ok((send_key, recv_key))
+        key_mac.update(b"kizuna-session-key-v1");
+        let key: [u8; 32] = key_mac.finalize().into_bytes().into();
+
+        Ok((key, key))
     }
     
     /// Get the session ID
@@ -151,15 +149,19 @@ impl SecuritySession {
         counter_bytes.copy_from_slice(&nonce[4..12]);
         let counter = u64::from_le_bytes(counter_bytes);
         
-        // Prevent replay attacks - nonce must be greater than last received
+        // Prevent replay attacks - nonce must be greater than last received.
+        // The first message is accepted whatever its counter.
         // Use constant-time comparison to avoid timing side-channels
-        let is_valid = !ConstantTime::less_than_u64(counter, self.recv_nonce_counter + 1);
+        let is_valid = match self.recv_nonce_counter {
+            Some(last) => !ConstantTime::less_than_u64(counter, last.wrapping_add(1)),
+            None => true,
+        };
         
         if !is_valid {
             return Err(EncryptionError::AuthenticationFailed.into());
         }
         
-        self.recv_nonce_counter = counter;
+        self.recv_nonce_counter = Some(counter);
         Ok(())
     }
     
@@ -170,7 +172,7 @@ impl SecuritySession {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         
-        now - self.created_at > timeout.as_secs()
+        now.saturating_sub(self.created_at) > timeout.as_secs()
     }
     
     /// Check if keys need rotation
@@ -180,7 +182,7 @@ impl SecuritySession {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         
-        now - self.last_rotation > rotation_interval.as_secs()
+        now.saturating_sub(self.last_rotation) > rotation_interval.as_secs()
     }
     
     /// Rotate session keys for forward secrecy
@@ -210,10 +212,8 @@ impl SecuritySession {
         self.recv_key = SecureKey::new(recv_key);
         self.last_rotation = now;
         
-        // Reset nonce counters after rotation
-        self.send_nonce_counter = 0;
-        self.recv_nonce_counter = 0;
-        
+        // Nonce counters stay monotonic across rotation: a peer that has not
+        // rotated yet would reject a restarted counter as a replay.
         Ok(())
     }
 }

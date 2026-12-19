@@ -1269,8 +1269,12 @@ impl DiscoveryManager {
                     stat.network_latency = Some(test_latency);
                 }
                 Err(_) => {
-                    // Performance test failed, increase latency estimate
+                    // Performance test failed: treat it as a real failure signal
+                    // so auto-selection stops preferring this strategy.
                     stat.network_latency = Some(test_latency.max(Duration::from_millis(1000)));
+                    stat.consecutive_failures += 1;
+                    stat.recent_failures = (stat.recent_failures + 1).min(10);
+                    stat.availability_score = (stat.availability_score * 0.8).max(0.1);
                 }
             }
         }
@@ -1307,6 +1311,22 @@ impl DiscoveryManager {
             if score > best_score {
                 best_score = score;
                 best_strategy = Some(name.clone());
+            } else if (score - best_score).abs() < f64::EPSILON {
+                // Tie: prefer the higher-priority strategy.
+                let best_priority = best_strategy
+                    .as_ref()
+                    .and_then(|b| self.strategies.iter().find(|s| s.strategy_name() == b))
+                    .map(|s| s.priority())
+                    .unwrap_or(0);
+                let this_priority = self
+                    .strategies
+                    .iter()
+                    .find(|s| s.strategy_name() == name)
+                    .map(|s| s.priority())
+                    .unwrap_or(0);
+                if best_strategy.is_none() || this_priority > best_priority {
+                    best_strategy = Some(name.clone());
+                }
             }
         }
         
@@ -1350,8 +1370,13 @@ impl DiscoveryManager {
             }
         }
         
-        // Sort by score (highest first)
-        strategy_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        // Sort by score (highest first); priority breaks ties so selection is
+        // deterministic when all strategies perform equally.
+        strategy_scores.sort_by(|a, b| {
+            b.1.partial_cmp(&a.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.0.priority().cmp(&a.0.priority()))
+        });
         
         let mut last_error = None;
         
@@ -2906,8 +2931,10 @@ mod tests {
         manager.add_strategy_async(Box::new(failing_strategy)).await;
         manager.add_strategy_async(Box::new(working_strategy)).await;
         
-        // Cause multiple failures for the failing strategy
-        for _ in 0..5 {
+        // Force the failing strategy to be attempted so it accumulates failures.
+        manager.set_auto_select(false);
+        manager.set_active_strategy(Some("failing".to_string())).unwrap();
+        for _ in 0..3 {
             let _ = manager.discover_peers(Duration::from_secs(1)).await;
         }
         
@@ -2916,6 +2943,8 @@ mod tests {
         assert!(is_failing);
         
         // Subsequent discoveries should avoid the failing strategy
+        manager.set_auto_select(true);
+        manager.set_active_strategy(None).unwrap();
         let result = manager.discover_peers(Duration::from_secs(1)).await;
         assert!(result.is_ok());
         

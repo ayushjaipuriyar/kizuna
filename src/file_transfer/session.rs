@@ -209,7 +209,7 @@ impl SessionManager {
                 matches!(
                     session.state,
                     TransferState::Completed | TransferState::Failed | TransferState::Cancelled
-                ) && session.created_at < cutoff_time
+                ) && session.created_at <= cutoff_time
             })
             .map(|(id, _)| *id)
             .collect();

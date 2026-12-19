@@ -546,7 +546,7 @@ mod tests {
     use std::path::PathBuf;
     
     async fn create_test_system() -> ClipboardSystem {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let transport = Arc::new(KizunaTransport::new().await.unwrap());
         let monitor = Arc::new(DefaultClipboardMonitor::new());
         
@@ -609,7 +609,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_builder_pattern() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let transport = Arc::new(KizunaTransport::new().await.unwrap());
         let monitor = Arc::new(DefaultClipboardMonitor::new());
         

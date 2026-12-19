@@ -137,10 +137,13 @@ impl TransportNegotiatorImpl {
         metrics: PerformanceMetrics,
     ) {
         let mut cache = self.capability_cache.write().await;
-        if let Some(entry) = cache.get_mut(peer_id) {
-            if let Some(ref mut perf_metrics) = entry.performance_metrics {
-                perf_metrics.insert(protocol, metrics);
-            }
+        // Create the entry if this peer has no cached capabilities yet,
+        // otherwise the metrics would be silently dropped.
+        let entry = cache
+            .entry(peer_id.clone())
+            .or_insert_with(|| CapabilityCache::new(TransportCapabilities::default()));
+        if let Some(ref mut perf_metrics) = entry.performance_metrics {
+            perf_metrics.insert(protocol, metrics);
         }
     }
 

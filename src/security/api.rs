@@ -34,6 +34,20 @@ impl SecuritySystem {
     pub fn new() -> SecurityResult<Self> {
         Self::with_config(SecuritySystemConfig::default())
     }
+
+    /// Test helper: a security system backed by a throwaway trust database,
+    /// so tests never read or write the user's real `trust.db`.
+    #[cfg(test)]
+    pub fn for_test() -> SecurityResult<Self> {
+        let path = std::env::temp_dir().join(format!(
+            "kizuna-test-trust-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        Self::with_config(SecuritySystemConfig {
+            trust_db_path: Some(path),
+            ..Default::default()
+        })
+    }
     
     /// Create a new security system with custom configuration
     pub fn with_config(config: SecuritySystemConfig) -> SecurityResult<Self> {
@@ -136,6 +150,12 @@ impl SecuritySystem {
     
     /// Check if a peer is trusted
     pub async fn is_trusted(&self, peer_id: &PeerId) -> SecurityResult<bool> {
+        // Our own identity is inherently trusted.
+        if let Ok(identity) = self.get_device_identity().await {
+            if identity.derive_peer_id() == *peer_id {
+                return Ok(true);
+            }
+        }
         self.trust_manager.is_trusted(peer_id).await
     }
     
@@ -271,7 +291,7 @@ impl Security for SecuritySystem {
     }
     
     async fn is_trusted(&self, peer_id: &PeerId) -> SecurityResult<bool> {
-        self.trust_manager.is_trusted(peer_id).await
+        SecuritySystem::is_trusted(self, peer_id).await
     }
     
     async fn add_trusted_peer(&self, peer_id: PeerId, nickname: String) -> SecurityResult<()> {
@@ -376,7 +396,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_security_system_creation() {
-        let security = SecuritySystem::new().unwrap();
+        let security = SecuritySystem::for_test().unwrap();
         
         // Get device identity
         let identity = security.get_device_identity().await.unwrap();
@@ -389,7 +409,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_trust_management() {
-        let security = SecuritySystem::new().unwrap();
+        let security = SecuritySystem::for_test().unwrap();
         
         // Create a test peer
         let test_identity = DeviceIdentity::generate().unwrap();
@@ -415,7 +435,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_encryption_session() {
-        let security = SecuritySystem::new().unwrap();
+        let security = SecuritySystem::for_test().unwrap();
         
         // Create a test peer
         let test_identity = DeviceIdentity::generate().unwrap();
@@ -440,7 +460,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_policy_management() {
-        let security = SecuritySystem::new().unwrap();
+        let security = SecuritySystem::for_test().unwrap();
         
         // Get initial policy
         let policy = security.get_policy().await.unwrap();
@@ -460,7 +480,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_disposable_identity() {
-        let security = SecuritySystem::new().unwrap();
+        let security = SecuritySystem::for_test().unwrap();
         
         // Create disposable identity
         let disposable = security.create_disposable_identity().await.unwrap();

@@ -20,7 +20,7 @@ pub struct TcpDiscovery {
     port: u16,
     scan_ports: Vec<u16>,
     capabilities: HashMap<String, String>,
-    listener: Arc<RwLock<Option<TokioTcpListener>>>,
+    listener: Arc<RwLock<Option<Arc<TokioTcpListener>>>>,
 }
 
 impl TcpDiscovery {
@@ -254,7 +254,7 @@ impl TcpDiscovery {
         // Store the listener
         {
             let mut listener_guard = self.listener.write().await;
-            *listener_guard = Some(listener);
+            *listener_guard = Some(Arc::new(listener));
         }
         
         // Spawn task to handle incoming connections
@@ -270,27 +270,29 @@ impl TcpDiscovery {
         
         tokio::spawn(async move {
             loop {
-                let listener_guard = self_clone.listener.read().await;
-                if let Some(ref listener) = *listener_guard {
-                    match listener.accept().await {
-                        Ok((stream, _)) => {
-                            let handler_clone = TcpDiscovery {
-                                peer_id: self_clone.peer_id.clone(),
-                                device_name: self_clone.device_name.clone(),
-                                port: self_clone.port,
-                                scan_ports: self_clone.scan_ports.clone(),
-                                capabilities: self_clone.capabilities.clone(),
-                                listener: self_clone.listener.clone(),
-                            };
-                            
-                            tokio::spawn(async move {
-                                let _ = handler_clone.handle_handshake_connection(stream).await;
-                            });
-                        }
-                        Err(_) => break, // Listener closed
-                    }
-                } else {
+                // Clone the listener out and drop the lock before awaiting
+                // accept: holding the read lock across accept would deadlock
+                // stop_announce, which needs the write lock.
+                let listener = self_clone.listener.read().await.as_ref().cloned();
+                let Some(listener) = listener else {
                     break; // No listener
+                };
+                match listener.accept().await {
+                    Ok((stream, _)) => {
+                        let handler_clone = TcpDiscovery {
+                            peer_id: self_clone.peer_id.clone(),
+                            device_name: self_clone.device_name.clone(),
+                            port: self_clone.port,
+                            scan_ports: self_clone.scan_ports.clone(),
+                            capabilities: self_clone.capabilities.clone(),
+                            listener: self_clone.listener.clone(),
+                        };
+                        
+                        tokio::spawn(async move {
+                            let _ = handler_clone.handle_handshake_connection(stream).await;
+                        });
+                    }
+                    Err(_) => break, // Listener closed
                 }
             }
         });

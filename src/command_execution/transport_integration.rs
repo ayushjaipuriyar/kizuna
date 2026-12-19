@@ -418,7 +418,7 @@ mod tests {
     #[tokio::test]
     async fn test_transport_integration_creation() {
         // Create security system
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let security_integration = Arc::new(CommandSecurityIntegration::new(security_system));
 
         // Create transport
@@ -435,7 +435,7 @@ mod tests {
     #[tokio::test]
     async fn test_command_execution_api_creation() {
         // Create security system
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let security_integration = Arc::new(CommandSecurityIntegration::new(security_system));
 
         // Create transport

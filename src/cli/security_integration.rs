@@ -348,7 +348,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_cli_security_integration_creation() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let cli_security = CLISecurityIntegration::new(security_system);
 
         // Initially no session
@@ -357,7 +357,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_authentication() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let cli_security = CLISecurityIntegration::new(security_system);
 
         // Authenticate
@@ -375,7 +375,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_logout() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let cli_security = CLISecurityIntegration::new(security_system);
 
         // Authenticate
@@ -389,7 +389,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_trusted_peers() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let cli_security = CLISecurityIntegration::new(security_system);
 
         let peers = cli_security.get_trusted_peers().await.unwrap();
@@ -398,7 +398,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_generate_pairing_code() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let cli_security = CLISecurityIntegration::new(security_system);
 
         let code = cli_security.generate_pairing_code().await.unwrap();
@@ -407,7 +407,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_security_policy() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let cli_security = CLISecurityIntegration::new(security_system);
 
         let policy = cli_security.get_security_policy().await.unwrap();

@@ -415,6 +415,7 @@ mod tests {
         let mut caps = PlatformCapabilities::default();
         caps.network_features.websocket = true;
         caps.system_tray = false;
+        caps.notifications = true; // the tray fallback is notification-based
         
         let mut manager = CapabilityManager::new(caps);
         

@@ -249,7 +249,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_security_integration_creation() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = ClipboardSecurityIntegration::new(security_system);
         
         assert_eq!(integration.active_session_count().await, 0);
@@ -257,7 +257,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_peer_trust_verification() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = ClipboardSecurityIntegration::new(security_system.clone());
         
         // Create a test peer
@@ -278,7 +278,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_session_management() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = ClipboardSecurityIntegration::new(security_system.clone());
         
         // Create and trust a test peer
@@ -304,7 +304,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_encrypt_decrypt_content() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = ClipboardSecurityIntegration::new(security_system.clone());
         
         // Create and trust a test peer
@@ -340,7 +340,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_untrusted_peer_rejection() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = ClipboardSecurityIntegration::new(security_system.clone());
         
         // Create an untrusted peer
@@ -363,7 +363,7 @@ mod tests {
     
     #[tokio::test]
     async fn test_trusted_peers_list() {
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = ClipboardSecurityIntegration::new(security_system.clone());
         
         // Initially empty

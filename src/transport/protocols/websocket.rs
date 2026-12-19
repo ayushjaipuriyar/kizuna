@@ -870,7 +870,11 @@ impl RelayManager {
                 // Extract address from URL
                 let host = url.host_str()?;
                 let port = url.port().unwrap_or(80);
-                let address = format!("{}:{}", host, port).parse().ok()?;
+                // ponytail: hostname relays connect via the URL; the address is
+                // only used for error reporting, so fall back to a placeholder.
+                let address = format!("{}:{}", host, port)
+                    .parse()
+                    .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], port)));
                 Some(RelayServer::new(url, address))
             })
             .collect();
@@ -882,11 +886,12 @@ impl RelayManager {
 
     /// Add a relay server
     pub fn add_server(&self, url: Url) -> Result<(), TransportError> {
-        let host = url.host_str().ok_or_else(|| TransportError::InvalidPeerAddress)?;
+        let host = url.host_str().ok_or(TransportError::InvalidPeerAddress)?;
         let port = url.port().unwrap_or(80);
+        // ponytail: see new_with_servers - placeholder for hostname relays.
         let address = format!("{}:{}", host, port)
             .parse()
-            .map_err(|_| TransportError::InvalidPeerAddress)?;
+            .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], port)));
 
         let server = RelayServer::new(url, address);
         
@@ -1011,7 +1016,7 @@ mod tests {
     #[test]
     fn test_relay_server_creation() {
         let url: Url = "ws://relay.example.com:8080".parse().unwrap();
-        let address: SocketAddr = "relay.example.com:8080".parse().unwrap();
+        let address: SocketAddr = "127.0.0.1:8080".parse().unwrap();
         let server = RelayServer::new(url.clone(), address);
         
         assert_eq!(server.url, url);
@@ -1023,7 +1028,7 @@ mod tests {
     #[test]
     fn test_relay_server_reliability_score() {
         let url: Url = "ws://relay.example.com:8080".parse().unwrap();
-        let address: SocketAddr = "relay.example.com:8080".parse().unwrap();
+        let address: SocketAddr = "127.0.0.1:8080".parse().unwrap();
         let mut server = RelayServer::new(url, address);
         
         // Initially neutral score

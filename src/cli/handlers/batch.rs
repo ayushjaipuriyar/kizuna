@@ -308,7 +308,7 @@ mod tests {
 
     fn create_test_handler() -> (BatchOperationHandler, TempDir) {
         let temp_dir = TempDir::new().unwrap();
-        let security_system = Arc::new(SecuritySystem::new().unwrap());
+        let security_system = Arc::new(SecuritySystem::for_test().unwrap());
         let transfer_handler = Arc::new(TransferHandler::new(
             security_system,
             temp_dir.path().to_path_buf(),

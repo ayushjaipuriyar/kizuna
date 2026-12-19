@@ -72,10 +72,11 @@ mod tests {
             session_id: session.session_id,
         };
 
-        // Note: This will fail without an actual WebSocket connection
-        // In a real test, we'd need to set up a WebSocket server
+        // Note: without a real WebSocket connection the session is not
+        // Connected, so sending must fail explicitly rather than queue forever.
+        // The success path needs a live WebSocket server (not set up here).
         let result = manager.send_message(session.session_id, message).await;
-        assert!(result.is_ok());
+        assert!(result.is_err());
     }
 
     #[tokio::test]

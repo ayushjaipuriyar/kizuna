@@ -375,6 +375,13 @@ impl WebSocketFallbackManager {
     pub async fn send_message(&self, session_id: Uuid, message: BrowserMessage) -> BrowserResult<()> {
         let connections = self.active_connections.read().await;
         if let Some(session) = connections.get(&session_id) {
+            // Without a live WebSocket handler consuming the channel there is
+            // nowhere for messages to go - fail explicitly instead of silently.
+            if !matches!(session.websocket_connection.connection_state, ConnectionState::Connected) {
+                return Err(BrowserSupportError::NetworkError {
+                    details: "WebSocket session is not connected".to_string(),
+                });
+            }
             let message_json = serde_json::to_string(&message)
                 .map_err(|e| BrowserSupportError::APIError {
                     endpoint: "websocket".to_string(),

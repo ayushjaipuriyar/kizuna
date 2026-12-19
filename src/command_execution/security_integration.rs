@@ -297,7 +297,7 @@ mod tests {
     #[tokio::test]
     async fn test_encrypt_decrypt_command_request() {
         // Create security system
-        let security = Arc::new(SecuritySystem::new().unwrap());
+        let security = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = CommandSecurityIntegration::new(security.clone());
 
         // Create a test peer and add to trust list
@@ -349,7 +349,7 @@ mod tests {
     #[tokio::test]
     async fn test_untrusted_peer_rejection() {
         // Create security system
-        let security = Arc::new(SecuritySystem::new().unwrap());
+        let security = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = CommandSecurityIntegration::new(security.clone());
 
         // Create an untrusted peer
@@ -378,7 +378,7 @@ mod tests {
     #[tokio::test]
     async fn test_message_integrity_verification() {
         // Create security system
-        let security = Arc::new(SecuritySystem::new().unwrap());
+        let security = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = CommandSecurityIntegration::new(security.clone());
 
         // Create a test peer and add to trust list
@@ -417,7 +417,7 @@ mod tests {
     #[tokio::test]
     async fn test_peer_authentication() {
         // Create security system
-        let security = Arc::new(SecuritySystem::new().unwrap());
+        let security = Arc::new(SecuritySystem::for_test().unwrap());
         let integration = CommandSecurityIntegration::new(security.clone());
 
         // Create a test peer

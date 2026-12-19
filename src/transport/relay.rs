@@ -1343,11 +1343,12 @@ mod tests {
         
         // Update reliability negatively
         node.update_reliability(false);
-        assert!(node.selection_score() < initial_score);
-        
+        let after_failure = node.selection_score();
+        assert!(after_failure < initial_score);
+
         // Update reliability positively
         node.update_reliability(true);
-        assert!(node.selection_score() > node.selection_score());
+        assert!(node.selection_score() > after_failure);
     }
 
     #[tokio::test]
