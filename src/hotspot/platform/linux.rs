@@ -61,4 +61,23 @@ impl HotspotBackend for LinuxBackend {
             _ => Ok(HotspotStatus::default()),
         }
     }
+
+    async fn join_network(&self, ssid: &str, password: Option<&str>) -> HotspotResult<()> {
+        let mut args = vec!["device", "wifi", "connect", ssid];
+        if let Some(password) = password {
+            args.extend(["password", password]);
+        }
+        let output = Command::new("nmcli")
+            .args(&args)
+            .output()
+            .await
+            .map_err(|e| HotspotError::EnableFailed(format!("failed to run nmcli: {e}")))?;
+        if !output.status.success() {
+            return Err(HotspotError::EnableFailed(format!(
+                "could not join '{ssid}': {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        Ok(())
+    }
 }

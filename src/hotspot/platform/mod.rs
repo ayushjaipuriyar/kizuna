@@ -8,6 +8,14 @@ pub trait HotspotBackend: Send + Sync {
     async fn enable(&self, config: HotspotConfig) -> HotspotResult<HotspotStatus>;
     async fn disable(&self) -> HotspotResult<()>;
     async fn status(&self) -> HotspotResult<HotspotStatus>;
+
+    /// Join a Wi-Fi network as a client (used by `--auto-connect`).
+    async fn join_network(&self, _ssid: &str, _password: Option<&str>) -> HotspotResult<()> {
+        Err(crate::hotspot::HotspotError::NotAvailable(format!(
+            "{} cannot join a network",
+            self.name()
+        )))
+    }
 }
 
 pub mod stub;

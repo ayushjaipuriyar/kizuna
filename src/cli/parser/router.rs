@@ -87,6 +87,8 @@ impl CommandRouter {
             CommandType::Config => Self::route_config(context).await,
             CommandType::Hotspot => Self::route_hotspot(context).await,
             CommandType::Device => Self::route_device(context).await,
+            CommandType::Storage => Self::route_storage(context).await,
+            CommandType::Analytics => Self::route_analytics(context).await,
         };
 
         result
@@ -492,6 +494,7 @@ impl CommandRouter {
                     hidden: context.has_flag("hidden"),
                     duration_secs: context.get_option("duration").and_then(|s| s.parse().ok()),
                     peer: context.get_option("peer").cloned(),
+                    auto_connect: context.has_flag("auto-connect"),
                 };
                 handler.handle_enable(args).await
             }
@@ -563,6 +566,87 @@ impl CommandRouter {
             }),
         }
     }
+
+    async fn route_storage(context: CommandContext) -> CLIResult<CommandResult> {
+        let execution_time = context.elapsed();
+        let args = crate::cli::handlers::StorageArgs {
+            subcommand: context.subcommand().unwrap_or("ls").to_string(),
+            arguments: context.arguments().to_vec(),
+            options: context.validated_command.command.options.clone(),
+        };
+        let format = context.get_option("format").map(|s| s.as_str()).unwrap_or("table");
+        let is_json = context.has_flag("json") || format == "json";
+
+        let handler = crate::cli::handlers::StorageHandler::new();
+        match handler.handle(args).await {
+            Ok(report) => {
+                let output = if is_json {
+                    let map: serde_json::Map<String, serde_json::Value> = report
+                        .rows
+                        .iter()
+                        .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+                        .collect();
+                    CommandOutput::JSON(serde_json::Value::Object(map))
+                } else if format == "minimal" {
+                    CommandOutput::Text(
+                        report.rows.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>().join("\n"),
+                    )
+                } else {
+                    CommandOutput::Table(TableData {
+                        headers: vec!["Key".to_string(), "Value".to_string()],
+                        rows: report.rows.iter().map(|(k, v)| vec![k.clone(), v.clone()]).collect(),
+                    })
+                };
+                Ok(CommandResult { success: true, output, execution_time, exit_code: 0 })
+            }
+            Err(e) => Ok(CommandResult {
+                success: false,
+                output: CommandOutput::Text(format!("Storage failed: {}", e)),
+                execution_time: context.elapsed(),
+                exit_code: 1,
+            }),
+        }
+    }
+
+    async fn route_analytics(context: CommandContext) -> CLIResult<CommandResult> {
+        let execution_time = context.elapsed();
+        let args = crate::cli::handlers::AnalyticsArgs {
+            subcommand: context.subcommand().unwrap_or("status").to_string(),
+            options: context.validated_command.command.options.clone(),
+            flags: context.validated_command.command.flags.iter().cloned().collect(),
+        };
+        let format = context.get_option("format").map(|s| s.as_str()).unwrap_or("table");
+        let is_json = context.has_flag("json") || format == "json";
+
+        match crate::cli::handlers::handle_analytics(args).await {
+            Ok(report) => {
+                let output = if is_json {
+                    let map: serde_json::Map<String, serde_json::Value> = report
+                        .rows
+                        .iter()
+                        .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+                        .collect();
+                    CommandOutput::JSON(serde_json::Value::Object(map))
+                } else if format == "minimal" {
+                    CommandOutput::Text(
+                        report.rows.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>().join("\n"),
+                    )
+                } else {
+                    CommandOutput::Table(TableData {
+                        headers: vec!["Key".to_string(), "Value".to_string()],
+                        rows: report.rows.iter().map(|(k, v)| vec![k.clone(), v.clone()]).collect(),
+                    })
+                };
+                Ok(CommandResult { success: true, output, execution_time, exit_code: 0 })
+            }
+            Err(e) => Ok(CommandResult {
+                success: false,
+                output: CommandOutput::Text(format!("Analytics failed: {}", e)),
+                execution_time: context.elapsed(),
+                exit_code: 1,
+            }),
+        }
+    }
 }
 
 /// Command execution pipeline
@@ -573,11 +657,31 @@ impl CommandPipeline {
     pub async fn execute(validated_command: ValidatedCommand) -> CLIResult<CommandResult> {
         // Create execution context
         let context = CommandContext::new(validated_command);
+        let command_type = context.command_type();
 
         // Route and execute command
-        let result = CommandRouter::route(context).await?;
+        let result = CommandRouter::route(context).await;
 
-        Ok(result)
+        // Send one analytics event per executed command. Runs inline (not
+        // spawned) so it survives process exit, but is capped by a timeout
+        // and never fails the command. Skipped in tests.
+        #[cfg(all(feature = "analytics", not(test)))]
+        if command_type != CommandType::Analytics {
+            if let Ok(command_result) = &result {
+                let success = command_result.success;
+                let command_name = format!("{command_type:?}").to_lowercase();
+                let capture = async {
+                    let client = crate::analytics::AnalyticsClient::new();
+                    let mut properties = std::collections::HashMap::new();
+                    properties.insert("command".to_string(), serde_json::json!(command_name));
+                    properties.insert("success".to_string(), serde_json::json!(success));
+                    let _ = client.capture("command_executed", properties).await;
+                };
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(3), capture).await;
+            }
+        }
+
+        result
     }
 
     /// Execute with error handling and recovery

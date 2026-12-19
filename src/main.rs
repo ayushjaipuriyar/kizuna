@@ -46,7 +46,7 @@ async fn main() -> Result<()> {
     // peers, status, tui, config).
     let new_cli_commands = [
         "discover", "send", "receive", "stream", "exec", "peers", "status", "clipboard",
-        "tui", "config", "hotspot", "device", "--help", "-h", "help",
+        "tui", "config", "hotspot", "device", "storage", "analytics", "--help", "-h", "help",
     ];
 
     if new_cli_commands.contains(&command_str) {
@@ -222,6 +222,12 @@ fn print_unified_help() {
     println!("    config <SUBCOMMAND>       Configuration management");
     println!("    hotspot <enable|disable|status> [--ssid SSID] [--password PASS] [--peer PEER]");
     println!("        Manage WiFi hotspot (local or remote via trusted peer)");
+    println!("    device <status|volume|mute|battery|bluetooth|wifi|lowpower|lock|media|presence>");
+    println!("        Inspect and control this device (volume, battery, radios, media, lock)");
+    println!("    storage <serve|ls|get|check> [ARGS]");
+    println!("        Serve a directory or browse a remote one (phone-as-storage)");
+    println!("    analytics <status|config|test>");
+    println!("        Product analytics settings (project token, ID, region)");
     println!();
     println!("LEGACY DISCOVERY COMMANDS (still supported):");
     println!("    discover-continuous       Start continuous peer discovery");
@@ -248,6 +254,11 @@ fn print_unified_help() {
     println!("    kizuna hotspot enable --ssid MyHotspot --password secret123");
     println!("    kizuna hotspot enable --peer <peer-id> --ssid KizunaHotspot  # remote");
     println!("    kizuna hotspot status --json");
+    println!("    kizuna device status");
+    println!("    kizuna device presence --peer <peer-id> --lost-after 30   # lock when phone leaves");
+    println!("    kizuna storage serve --root ~/Public --bind 100.64.0.1");
+    println!("    kizuna storage ls 100.64.0.1:47821 /DCIM");
+    println!("    kizuna discover --tailnet");
     println!("    kizuna discover --strategies mdns,udp --timeout 10 --verbose  (legacy)");
     println!();
     println!("Run 'kizuna <COMMAND> --help' for command-specific help.");

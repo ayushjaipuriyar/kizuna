@@ -44,4 +44,21 @@ impl HotspotBackend for WindowsBackend {
             Err(_) => Ok(HotspotStatus::default()),
         }
     }
+
+    async fn join_network(&self, ssid: &str, _password: Option<&str>) -> HotspotResult<()> {
+        // netsh connects to an existing profile; the profile must have been
+        // created on this machine beforehand (Windows limitation).
+        let output = Command::new("netsh")
+            .args(["wlan", "connect", &format!("name={ssid}")])
+            .output()
+            .await
+            .map_err(|e| crate::hotspot::HotspotError::EnableFailed(format!("failed to run netsh: {e}")))?;
+        if !output.status.success() {
+            return Err(crate::hotspot::HotspotError::EnableFailed(format!(
+                "could not join '{ssid}': {}",
+                String::from_utf8_lossy(&output.stdout).trim()
+            )));
+        }
+        Ok(())
+    }
 }

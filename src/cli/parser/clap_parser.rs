@@ -34,6 +34,8 @@ impl ClapCommandParser {
             Some(("config", sub_m)) => (CommandType::Config, sub_m),
             Some(("hotspot", sub_m)) => (CommandType::Hotspot, sub_m),
             Some(("device", sub_m)) => (CommandType::Device, sub_m),
+            Some(("storage", sub_m)) => (CommandType::Storage, sub_m),
+            Some(("analytics", sub_m)) => (CommandType::Analytics, sub_m),
             _ => {
                 return Err(CLIError::InvalidCommand(
                     "No valid command provided".to_string(),
@@ -92,6 +94,8 @@ impl ClapCommandParser {
             CommandType::Config => self.extract_config_data(parsed, matches)?,
             CommandType::Hotspot => self.extract_hotspot_data(parsed, matches)?,
             CommandType::Device => self.extract_device_data(parsed, matches)?,
+            CommandType::Storage => self.extract_storage_data(parsed, matches)?,
+            CommandType::Analytics => self.extract_analytics_data(parsed, matches)?,
         }
 
         Ok(())
@@ -327,6 +331,9 @@ impl ClapCommandParser {
             if let Ok(Some(true)) = sub_matches.try_get_one::<bool>("hidden") {
                 parsed.flags.insert("hidden".to_string());
             }
+            if let Ok(Some(true)) = sub_matches.try_get_one::<bool>("auto-connect") {
+                parsed.flags.insert("auto-connect".to_string());
+            }
         }
         Ok(())
     }
@@ -348,6 +355,48 @@ impl ClapCommandParser {
                 parsed.options.insert("lost-after".to_string(), lost_after.clone());
             }
             for flag in ["on", "off", "pause", "resume", "toggle", "watch", "no-lock"] {
+                if let Ok(Some(true)) = sub_matches.try_get_one::<bool>(flag) {
+                    parsed.flags.insert(flag.to_string());
+                }
+            }
+        }
+        Ok(())
+    }
+    fn extract_storage_data(
+        &self,
+        parsed: &mut ParsedCommand,
+        matches: &ArgMatches,
+    ) -> CLIResult<()> {
+        if let Some((sub_name, sub_matches)) = matches.subcommand() {
+            parsed.subcommand = Some(sub_name.to_string());
+            // Positional arguments in command order.
+            for id in ["root", "address", "path"] {
+                if let Ok(Some(value)) = sub_matches.try_get_one::<String>(id) {
+                    parsed.arguments.push(value.clone());
+                }
+            }
+            for id in ["bind", "port", "token", "output"] {
+                if let Ok(Some(value)) = sub_matches.try_get_one::<String>(id) {
+                    parsed.options.insert(id.to_string(), value.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn extract_analytics_data(
+        &self,
+        parsed: &mut ParsedCommand,
+        matches: &ArgMatches,
+    ) -> CLIResult<()> {
+        if let Some((sub_name, sub_matches)) = matches.subcommand() {
+            parsed.subcommand = Some(sub_name.to_string());
+            for id in ["token", "project-id", "region"] {
+                if let Ok(Some(value)) = sub_matches.try_get_one::<String>(id) {
+                    parsed.options.insert(id.to_string(), value.clone());
+                }
+            }
+            for flag in ["enable", "disable"] {
                 if let Ok(Some(true)) = sub_matches.try_get_one::<bool>(flag) {
                     parsed.flags.insert(flag.to_string());
                 }
@@ -464,6 +513,8 @@ fn build_cli() -> Command {
         .subcommand(build_config_command())
         .subcommand(build_hotspot_command())
         .subcommand(build_device_command())
+        .subcommand(build_storage_command())
+        .subcommand(build_analytics_command())
 }
 
 fn build_device_command() -> Command {
@@ -518,6 +569,56 @@ fn build_device_command() -> Command {
         .subcommand(Command::new("lock").about("Lock the screen"))
 }
 
+fn build_analytics_command() -> Command {
+    Command::new("analytics")
+        .about("Product analytics settings (project token, ID, region)")
+        .subcommand(Command::new("status").about("Show analytics settings and whether it is active"))
+        .subcommand(
+            Command::new("config")
+                .about("Change analytics settings")
+                .arg(Arg::new("token").long("token").value_name("TOKEN").help("PostHog project token (phc_...)"))
+                .arg(Arg::new("project-id").long("project-id").value_name("ID").help("PostHog project ID"))
+                .arg(Arg::new("region").long("region").value_name("REGION").value_parser(["us", "eu"]).help("PostHog region"))
+                .arg(Arg::new("enable").long("enable").action(ArgAction::SetTrue).help("Enable analytics"))
+                .arg(Arg::new("disable").long("disable").action(ArgAction::SetTrue).help("Disable analytics")),
+        )
+        .subcommand(Command::new("test").about("Send a test event"))
+}
+
+fn build_storage_command() -> Command {
+    Command::new("storage")
+        .about("Serve or browse storage over the network (phone-as-storage)")
+        .subcommand(
+            Command::new("serve")
+                .about("Serve a directory (bind to a tailnet IP to reach it across networks)")
+                .arg(Arg::new("root").long("root").value_name("DIR").help("Directory to serve"))
+                .arg(Arg::new("bind").long("bind").value_name("IP").help("Bind address (default 0.0.0.0)"))
+                .arg(Arg::new("port").long("port").value_name("PORT").help("Port (default 47821)"))
+                .arg(Arg::new("token").long("token").value_name("TOKEN").help("Shared secret required from clients")),
+        )
+        .subcommand(
+            Command::new("ls")
+                .about("List a remote directory")
+                .arg(Arg::new("address").value_name("ADDR").required(true).help("host:port"))
+                .arg(Arg::new("path").value_name("PATH").help("Remote path (default .)"))
+                .arg(Arg::new("token").long("token").value_name("TOKEN")),
+        )
+        .subcommand(
+            Command::new("get")
+                .about("Fetch a remote file")
+                .arg(Arg::new("address").value_name("ADDR").required(true).help("host:port"))
+                .arg(Arg::new("path").value_name("PATH").required(true).help("Remote path"))
+                .arg(Arg::new("output").long("output").value_name("FILE").help("Save to file instead of printing"))
+                .arg(Arg::new("token").long("token").value_name("TOKEN")),
+        )
+        .subcommand(
+            Command::new("check")
+                .about("Validate a path against a storage root without the network")
+                .arg(Arg::new("root").value_name("ROOT"))
+                .arg(Arg::new("path").value_name("PATH")),
+        )
+}
+
 fn build_hotspot_command() -> Command {
     Command::new("hotspot")
         .about("Manage WiFi hotspot (enable/disable remotely)")
@@ -531,6 +632,7 @@ fn build_hotspot_command() -> Command {
                 .arg(Arg::new("hidden").long("hidden").action(ArgAction::SetTrue).help("Hidden SSID"))
                 .arg(Arg::new("duration").long("duration").value_name("SECS").help("Auto-disable after N seconds"))
                 .arg(Arg::new("peer").long("peer").value_name("PEER").help("Remote peer ID to enable hotspot on (requires trust)"))
+                .arg(Arg::new("auto-connect").long("auto-connect").action(ArgAction::SetTrue).help("Join the created network as a client after enabling"))
         )
         .subcommand(Command::new("disable").about("Disable hotspot").arg(Arg::new("peer").long("peer").value_name("PEER").help("Remote peer ID")))
         .subcommand(Command::new("status").about("Show hotspot status"))

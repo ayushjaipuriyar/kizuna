@@ -129,6 +129,8 @@ pub enum CommandType {
     Config,
     Hotspot,
     Device,
+    Storage,
+    Analytics,
 }
 
 /// TUI application state

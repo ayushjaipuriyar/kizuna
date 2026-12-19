@@ -41,4 +41,25 @@ impl HotspotBackend for MacosBackend {
         let enabled = out.map(|o| String::from_utf8_lossy(&o.stdout).contains("on")).unwrap_or(false);
         Ok(HotspotStatus { state: if enabled { HotspotState::Enabled } else { HotspotState::Disabled }, ..Default::default() })
     }
+
+    async fn join_network(&self, ssid: &str, password: Option<&str>) -> HotspotResult<()> {
+        // en0 is the default Wi-Fi interface; a custom one would need
+        // `networksetup -listallhardwareports` to detect.
+        let mut args = vec!["-setairportnetwork".to_string(), "en0".to_string(), ssid.to_string()];
+        if let Some(password) = password {
+            args.push(password.to_string());
+        }
+        let output = Command::new("networksetup")
+            .args(&args)
+            .output()
+            .await
+            .map_err(|e| HotspotError::EnableFailed(format!("failed to run networksetup: {e}")))?;
+        if !output.status.success() {
+            return Err(HotspotError::EnableFailed(format!(
+                "could not join '{ssid}': {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        Ok(())
+    }
 }

@@ -4,6 +4,8 @@ mod batch;
 mod clipboard;
 mod device;
 mod discover;
+mod storage;
+mod analytics;
 #[cfg(feature = "streaming")]
 mod streaming;
 mod transfer;
@@ -15,6 +17,8 @@ pub use batch::{
 };
 pub use clipboard::{ClipboardAction, ClipboardArgs, ClipboardHandler, ClipboardResult};
 pub use device::{DeviceArgs, DeviceHandler, DeviceReport};
+pub use storage::{StorageArgs, StorageHandler, StorageReport};
+pub use analytics::{handle_analytics, AnalyticsArgs, AnalyticsReport};
 pub use discover::DiscoverHandler;
 #[cfg(feature = "streaming")]
 pub use streaming::{

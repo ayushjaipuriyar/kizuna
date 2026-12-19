@@ -22,6 +22,7 @@ impl HotspotHandler {
             band: args.band.clone().unwrap_or(HotspotBand::Auto),
             hidden: args.hidden,
             auto_disable_secs: args.duration_secs,
+            auto_connect: args.auto_connect,
         };
         let peer = args.peer.clone();
         let status = if let Some(peer_id) = peer {
@@ -91,10 +92,12 @@ pub struct HotspotEnableArgs {
     pub hidden: bool,
     pub duration_secs: Option<u64>,
     pub peer: Option<String>,
+    /// Join the created network as a client after enabling.
+    pub auto_connect: bool,
 }
 
 impl Default for HotspotEnableArgs {
     fn default() -> Self {
-        Self { ssid: None, password: None, band: None, hidden: false, duration_secs: None, peer: None }
+        Self { ssid: None, password: None, band: None, hidden: false, duration_secs: None, peer: None, auto_connect: false }
     }
 }

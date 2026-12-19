@@ -37,6 +37,7 @@ pub extern "C" fn kizuna_hotspot_enable(
         band: band_enum,
         hidden: false,
         auto_disable_secs: if duration_secs == 0 { None } else { Some(duration_secs) },
+        auto_connect: false,
     };
     // For FFI we need to block_on the async enable. Use a new current_thread runtime.
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

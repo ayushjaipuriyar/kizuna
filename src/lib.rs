@@ -14,6 +14,9 @@ pub mod hotspot;
 pub mod device_control;
 pub mod media_control;
 pub mod presence;
+pub mod storage;
+#[cfg(feature = "analytics")]
+pub mod analytics;
 
 pub use discovery::*;
 pub use transport::*;

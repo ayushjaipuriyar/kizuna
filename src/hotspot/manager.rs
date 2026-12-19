@@ -93,11 +93,27 @@ impl HotspotManager {
         let mut cur = self.current.write().await;
         if cur.state == HotspotState::Enabled { return Err(HotspotError::AlreadyEnabled("hotspot already enabled".into())); }
 
+        // Capture before the config is moved into the backend.
+        let auto_connect = config.auto_connect;
+        let config_ssid = config.ssid.clone();
+        let config_password = config.password.clone();
+
         let status = self.backend.enable(config).await?;
         *cur = status.clone();
         *self.started_at.write().await = Some(Instant::now());
         drop(cur);
         self.persist(&status);
+
+        // Auto-connect: join the network we just created so this device can
+        // reach the hotspot's clients. Best effort - the hotspot stays up.
+        if auto_connect {
+            let ssid = status.ssid.clone().unwrap_or(config_ssid);
+            let password = status.password.clone().or(config_password);
+            match self.backend.join_network(&ssid, password.as_deref()).await {
+                Ok(()) => log::info!("auto-connected to hotspot network '{}'", ssid),
+                Err(e) => log::warn!("hotspot enabled but auto-connect to '{}' failed: {}", ssid, e),
+            }
+        }
 
         Ok(status)
     }
@@ -167,4 +183,84 @@ impl HotspotManager {
 
 impl Default for HotspotManager {
     fn default() -> Self { Self::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hotspot::platform::HotspotBackend;
+    use crate::hotspot::{HotspotCapabilities, HotspotConfig};
+    use async_trait::async_trait;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingBackend {
+        joined: Arc<AtomicUsize>,
+        status: Arc<RwLock<HotspotStatus>>,
+    }
+
+    #[async_trait]
+    impl HotspotBackend for CountingBackend {
+        fn name(&self) -> &'static str { "counting" }
+        async fn capabilities(&self) -> HotspotResult<HotspotCapabilities> {
+            Ok(HotspotCapabilities { can_enable: true, can_disable: true, ..Default::default() })
+        }
+        async fn enable(&self, config: HotspotConfig) -> HotspotResult<HotspotStatus> {
+            let status = HotspotStatus {
+                state: HotspotState::Enabled,
+                ssid: Some(config.ssid.clone()),
+                password: config.password.clone(),
+                band: Some(config.band),
+                clients: vec![],
+                uptime_secs: Some(0),
+            };
+            *self.status.write().await = status.clone();
+            Ok(status)
+        }
+        async fn disable(&self) -> HotspotResult<()> {
+            *self.status.write().await = HotspotStatus::default();
+            Ok(())
+        }
+        async fn status(&self) -> HotspotResult<HotspotStatus> {
+            Ok(self.status.read().await.clone())
+        }
+        async fn join_network(&self, _ssid: &str, _password: Option<&str>) -> HotspotResult<()> {
+            self.joined.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    fn counting_manager(joined: Arc<AtomicUsize>) -> HotspotManager {
+        HotspotManager::with_backend(Arc::new(CountingBackend {
+            joined,
+            status: Arc::new(RwLock::new(HotspotStatus::default())),
+        }))
+    }
+
+    #[tokio::test]
+    async fn test_enable_auto_connect_joins_network() {
+        let joined = Arc::new(AtomicUsize::new(0));
+        let manager = counting_manager(joined.clone());
+        let config = HotspotConfig { ssid: "Kizuna-test".to_string(), auto_connect: true, ..Default::default() };
+
+        manager.enable(config).await.unwrap();
+        assert_eq!(joined.load(Ordering::SeqCst), 1);
+        manager.disable().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_enable_without_auto_connect_does_not_join() {
+        let joined = Arc::new(AtomicUsize::new(0));
+        let manager = counting_manager(joined.clone());
+        let config = HotspotConfig { ssid: "Kizuna-test".to_string(), auto_connect: false, ..Default::default() };
+
+        manager.enable(config).await.unwrap();
+        assert_eq!(joined.load(Ordering::SeqCst), 0);
+        manager.disable().await.unwrap();
+    }
+
+    #[test]
+    fn test_config_auto_connect_defaults_false() {
+        let config: HotspotConfig = serde_json::from_str(r#"{"ssid":"x","password":null,"band":"Auto","hidden":false,"auto_disable_secs":null}"#).unwrap();
+        assert!(!config.auto_connect);
+    }
 }

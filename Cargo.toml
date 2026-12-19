@@ -78,6 +78,9 @@ crossterm = { version = "0.27", optional = true }
 terminal_size = { version = "0.3", optional = true }
 atty = { version = "0.2", optional = true }
 
+# Optional analytics dependencies
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"], optional = true }
+
 # Optional command execution dependencies
 sysinfo = { version = "0.30", optional = true }
 
@@ -176,9 +179,12 @@ name = "streaming_api_demo"
 required-features = ["streaming"]
 
 [features]
-default = ["platform-native", "async-runtime", "core-features", "discovery", "transport", "security", "file-transfer", "browser-support", "clipboard", "cli", "command-execution", "hotspot"]
+default = ["platform-native", "async-runtime", "core-features", "discovery", "transport", "security", "file-transfer", "browser-support", "clipboard", "cli", "command-execution", "hotspot", "analytics"]
 
 hotspot = ["dep:tokio", "async-runtime"]
+
+# Product analytics (PostHog)
+analytics = ["dep:reqwest", "async-runtime", "core-features"]
 
 # Core features that most applications need
 core-features = [

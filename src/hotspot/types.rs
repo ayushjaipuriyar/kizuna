@@ -7,6 +7,9 @@ pub struct HotspotConfig {
     pub band: HotspotBand,
     pub hidden: bool,
     pub auto_disable_secs: Option<u64>,
+    /// After enabling, join the created network as a client (best effort).
+    #[serde(default)]
+    pub auto_connect: bool,
 }
 
 impl Default for HotspotConfig {
@@ -17,6 +20,7 @@ impl Default for HotspotConfig {
             band: HotspotBand::Auto,
             hidden: false,
             auto_disable_secs: None,
+            auto_connect: false,
         }
     }
 }

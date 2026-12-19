@@ -49,6 +49,12 @@ impl CommandValidator {
             CommandType::Device => {
                 Self::validate_device(command, &mut warnings)?;
             }
+            CommandType::Storage => {
+                Self::validate_storage(command, &mut warnings)?;
+            }
+            CommandType::Analytics => {
+                Self::validate_analytics(command, &mut warnings)?;
+            }
         }
 
         Ok(warnings)
@@ -442,6 +448,88 @@ impl CommandValidator {
         Ok(())
     }
 
+    fn validate_storage(
+        command: &ParsedCommand,
+        warnings: &mut Vec<ValidationWarning>,
+    ) -> CLIResult<()> {
+        match command.subcommand.as_deref() {
+            Some("serve") => {
+                if command.get_option("root").is_none() && command.arguments.is_empty() {
+                    return Err(CLIError::MissingArgument(
+                        "root directory (--root <dir>)".to_string(),
+                    ));
+                }
+                if let Some(port) = command.get_option("port") {
+                    if port.parse::<u16>().is_err() {
+                        return Err(CLIError::InvalidArgumentValue {
+                            arg: "port".to_string(),
+                            reason: "must be a valid port number".to_string(),
+                        });
+                    }
+                }
+                if command.get_option("bind").is_none() {
+                    warnings.push(ValidationWarning {
+                        field: "bind".to_string(),
+                        message: "serving on all interfaces (0.0.0.0)".to_string(),
+                        suggestion: Some(
+                            "use --bind with your tailnet IP to restrict access".to_string(),
+                        ),
+                    });
+                }
+            }
+            Some("ls") | Some("get") | Some("check") => {}
+            Some(other) => {
+                return Err(CLIError::InvalidCommand(format!(
+                    "unknown storage subcommand: {}",
+                    other
+                )))
+            }
+            None => {
+                return Err(CLIError::MissingArgument(
+                    "subcommand - specify 'serve', 'ls', 'get' or 'check'".to_string(),
+                ))
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_analytics(
+        command: &ParsedCommand,
+        warnings: &mut Vec<ValidationWarning>,
+    ) -> CLIResult<()> {
+        match command.subcommand.as_deref() {
+            Some("status") | Some("test") | None => {}
+            Some("config") => {
+                if command.get_option("token").is_none()
+                    && command.get_option("project-id").is_none()
+                    && command.get_option("region").is_none()
+                    && !command.has_flag("enable")
+                    && !command.has_flag("disable")
+                {
+                    warnings.push(ValidationWarning {
+                        field: "config".to_string(),
+                        message: "nothing to change; pass --token/--project-id/--region/--enable/--disable"
+                            .to_string(),
+                        suggestion: None,
+                    });
+                }
+                if command.has_flag("enable") && command.has_flag("disable") {
+                    return Err(CLIError::InvalidArgumentValue {
+                        arg: "enable/disable".to_string(),
+                        reason: "cannot specify both --enable and --disable".to_string(),
+                    });
+                }
+            }
+            Some(other) => {
+                return Err(CLIError::InvalidCommand(format!(
+                    "unknown analytics subcommand: {}",
+                    other
+                )))
+            }
+        }
+        Ok(())
+    }
+
     fn validate_config(
         command: &ParsedCommand,
         _warnings: &mut Vec<ValidationWarning>,
@@ -514,8 +602,10 @@ impl CommandValidator {
             CommandType::Clipboard => vec!["peer", "enable", "disable"],
             CommandType::TUI => vec![],
             CommandType::Config => vec!["key", "value"],
-            CommandType::Hotspot => vec!["ssid", "password", "band", "hidden", "duration", "peer"],
+            CommandType::Hotspot => vec!["ssid", "password", "band", "hidden", "duration", "peer", "auto-connect"],
             CommandType::Device => vec!["set", "on", "off", "pause", "resume", "toggle", "peer", "lost-after", "watch", "no-lock", "format", "json"],
+            CommandType::Storage => vec!["root", "bind", "port", "token", "output", "format", "json"],
+            CommandType::Analytics => vec!["token", "project-id", "region", "enable", "disable", "format", "json"],
         };
 
         let mut suggestions: Vec<(String, usize)> = options
@@ -593,6 +683,18 @@ impl CommandValidator {
                 "Inspect and control this device. 'device status' shows capabilities; \
                  subcommands: volume [--set N], mute [--on|--off], battery, bluetooth [--on|--off], \
                  wifi [--on|--off], lowpower [--on|--off], lock."
+                    .to_string()
+            }
+            CommandType::Storage => {
+                "Serve or browse storage. 'storage serve --root DIR [--bind IP] [--token T]' \
+                 exposes a directory; 'storage ls ADDR [PATH]' and 'storage get ADDR PATH' \
+                 browse a remote one - the phone-as-storage building block."
+                    .to_string()
+            }
+            CommandType::Analytics => {
+                "Product analytics settings. 'analytics status' shows the current project \
+                 token/ID/region, 'analytics config --token T --project-id ID --region us|eu' \
+                 updates them, 'analytics test' sends a test event."
                     .to_string()
             }
         }
