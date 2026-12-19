@@ -2,6 +2,7 @@
 
 mod batch;
 mod clipboard;
+mod device;
 mod discover;
 #[cfg(feature = "streaming")]
 mod streaming;
@@ -13,6 +14,7 @@ pub use batch::{
     BatchOperationStatus, BatchProgressInfo,
 };
 pub use clipboard::{ClipboardAction, ClipboardArgs, ClipboardHandler, ClipboardResult};
+pub use device::{DeviceArgs, DeviceHandler, DeviceReport};
 pub use discover::DiscoverHandler;
 #[cfg(feature = "streaming")]
 pub use streaming::{

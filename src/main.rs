@@ -46,7 +46,7 @@ async fn main() -> Result<()> {
     // peers, status, tui, config).
     let new_cli_commands = [
         "discover", "send", "receive", "stream", "exec", "peers", "status", "clipboard",
-        "tui", "config", "hotspot", "--help", "-h", "help",
+        "tui", "config", "hotspot", "device", "--help", "-h", "help",
     ];
 
     if new_cli_commands.contains(&command_str) {

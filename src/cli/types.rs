@@ -128,6 +128,7 @@ pub enum CommandType {
     TUI,
     Config,
     Hotspot,
+    Device,
 }
 
 /// TUI application state

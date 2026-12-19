@@ -46,6 +46,9 @@ impl CommandValidator {
             CommandType::Hotspot => {
                 Self::validate_hotspot(command, &mut warnings)?;
             }
+            CommandType::Device => {
+                Self::validate_device(command, &mut warnings)?;
+            }
         }
 
         Ok(warnings)
@@ -396,6 +399,49 @@ impl CommandValidator {
         Ok(())
     }
 
+    fn validate_device(
+        command: &ParsedCommand,
+        warnings: &mut Vec<ValidationWarning>,
+    ) -> CLIResult<()> {
+        if command.has_flag("on") && command.has_flag("off") {
+            return Err(CLIError::InvalidArgumentValue {
+                arg: "on/off".to_string(),
+                reason: "cannot specify both --on and --off".to_string(),
+            });
+        }
+        if let Some(value) = command.get_option("set") {
+            let percent: u8 = value.parse().map_err(|_| CLIError::InvalidArgumentValue {
+                arg: "set".to_string(),
+                reason: "volume must be a number 0-100".to_string(),
+            })?;
+            if percent > 100 {
+                return Err(CLIError::InvalidArgumentValue {
+                    arg: "set".to_string(),
+                    reason: "volume must be 0-100".to_string(),
+                });
+            }
+        }
+        if let Some(sub) = command.subcommand.as_deref() {
+            match sub {
+                "status" | "volume" | "mute" | "battery" | "bluetooth" | "wifi" | "lowpower"
+                | "lock" => {}
+                other => {
+                    return Err(CLIError::InvalidCommand(format!(
+                        "unknown device subcommand: {}",
+                        other
+                    )))
+                }
+            }
+        } else {
+            warnings.push(ValidationWarning {
+                field: "subcommand".to_string(),
+                message: "no subcommand given, defaulting to 'status'".to_string(),
+                suggestion: None,
+            });
+        }
+        Ok(())
+    }
+
     fn validate_config(
         command: &ParsedCommand,
         _warnings: &mut Vec<ValidationWarning>,
@@ -469,6 +515,7 @@ impl CommandValidator {
             CommandType::TUI => vec![],
             CommandType::Config => vec!["key", "value"],
             CommandType::Hotspot => vec!["ssid", "password", "band", "hidden", "duration", "peer"],
+            CommandType::Device => vec!["set", "on", "off", "format", "json"],
         };
 
         let mut suggestions: Vec<(String, usize)> = options
@@ -540,6 +587,12 @@ impl CommandValidator {
             CommandType::Hotspot => {
                 "Manage WiFi hotspot. Use 'hotspot enable [--ssid SSID] [--password PASS] [--peer PEER]' \
                  to enable locally or remotely, 'hotspot disable [--peer PEER]' and 'hotspot status'."
+                    .to_string()
+            }
+            CommandType::Device => {
+                "Inspect and control this device. 'device status' shows capabilities; \
+                 subcommands: volume [--set N], mute [--on|--off], battery, bluetooth [--on|--off], \
+                 wifi [--on|--off], lowpower [--on|--off], lock."
                     .to_string()
             }
         }

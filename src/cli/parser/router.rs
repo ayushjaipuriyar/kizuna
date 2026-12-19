@@ -86,6 +86,7 @@ impl CommandRouter {
             CommandType::TUI => Self::route_tui(context).await,
             CommandType::Config => Self::route_config(context).await,
             CommandType::Hotspot => Self::route_hotspot(context).await,
+            CommandType::Device => Self::route_device(context).await,
         };
 
         result
@@ -499,6 +500,67 @@ impl CommandRouter {
                 handler.handle_disable(peer).await
             }
             "status" | _ => handler.handle_status().await,
+        }
+    }
+
+    async fn route_device(context: CommandContext) -> CLIResult<CommandResult> {
+        let execution_time = context.elapsed();
+        let args = crate::cli::handlers::DeviceArgs {
+            subcommand: context.subcommand().unwrap_or("status").to_string(),
+            options: context
+                .validated_command
+                .command
+                .options
+                .clone(),
+            flags: context
+                .validated_command
+                .command
+                .flags
+                .iter()
+                .cloned()
+                .collect(),
+        };
+        let format = context.get_option("format").map(|s| s.as_str()).unwrap_or("table");
+        let is_json = context.has_flag("json") || format == "json";
+
+        let mut handler = crate::cli::handlers::DeviceHandler::new();
+        match handler.handle(args).await {
+            Ok(report) => {
+                let output = if is_json {
+                    let map: serde_json::Map<String, serde_json::Value> = report
+                        .rows
+                        .iter()
+                        .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+                        .collect();
+                    CommandOutput::JSON(serde_json::Value::Object(map))
+                } else if format == "minimal" {
+                    CommandOutput::Text(
+                        report
+                            .rows
+                            .iter()
+                            .map(|(_, v)| v.clone())
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    )
+                } else {
+                    CommandOutput::Table(TableData {
+                        headers: vec!["Key".to_string(), "Value".to_string()],
+                        rows: report.rows.iter().map(|(k, v)| vec![k.clone(), v.clone()]).collect(),
+                    })
+                };
+                Ok(CommandResult {
+                    success: true,
+                    output,
+                    execution_time,
+                    exit_code: 0,
+                })
+            }
+            Err(e) => Ok(CommandResult {
+                success: false,
+                output: CommandOutput::Text(format!("Device control failed: {}", e)),
+                execution_time: context.elapsed(),
+                exit_code: 1,
+            }),
         }
     }
 }

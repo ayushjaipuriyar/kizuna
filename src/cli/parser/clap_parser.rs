@@ -33,6 +33,7 @@ impl ClapCommandParser {
             Some(("tui", sub_m)) => (CommandType::TUI, sub_m),
             Some(("config", sub_m)) => (CommandType::Config, sub_m),
             Some(("hotspot", sub_m)) => (CommandType::Hotspot, sub_m),
+            Some(("device", sub_m)) => (CommandType::Device, sub_m),
             _ => {
                 return Err(CLIError::InvalidCommand(
                     "No valid command provided".to_string(),
@@ -90,6 +91,7 @@ impl ClapCommandParser {
             CommandType::TUI => self.extract_tui_data(parsed, matches)?,
             CommandType::Config => self.extract_config_data(parsed, matches)?,
             CommandType::Hotspot => self.extract_hotspot_data(parsed, matches)?,
+            CommandType::Device => self.extract_device_data(parsed, matches)?,
         }
 
         Ok(())
@@ -328,6 +330,25 @@ impl ClapCommandParser {
         }
         Ok(())
     }
+
+    fn extract_device_data(
+        &self,
+        parsed: &mut ParsedCommand,
+        matches: &ArgMatches,
+    ) -> CLIResult<()> {
+        if let Some((sub_name, sub_matches)) = matches.subcommand() {
+            parsed.subcommand = Some(sub_name.to_string());
+            if let Ok(Some(set)) = sub_matches.try_get_one::<String>("set") {
+                parsed.options.insert("set".to_string(), set.clone());
+            }
+            for flag in ["on", "off"] {
+                if let Ok(Some(true)) = sub_matches.try_get_one::<bool>(flag) {
+                    parsed.flags.insert(flag.to_string());
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for ClapCommandParser {
@@ -436,6 +457,44 @@ fn build_cli() -> Command {
         .subcommand(build_tui_command())
         .subcommand(build_config_command())
         .subcommand(build_hotspot_command())
+        .subcommand(build_device_command())
+}
+
+fn build_device_command() -> Command {
+    Command::new("device")
+        .about("Inspect and control this device (volume, battery, radios, lock)")
+        .subcommand(Command::new("status").about("Show platform, capabilities and current state"))
+        .subcommand(
+            Command::new("volume")
+                .about("Get or set output volume")
+                .arg(Arg::new("set").long("set").value_name("PERCENT").help("Set volume 0-100")),
+        )
+        .subcommand(
+            Command::new("mute")
+                .about("Get or set mute")
+                .arg(Arg::new("on").long("on").action(ArgAction::SetTrue).help("Mute"))
+                .arg(Arg::new("off").long("off").action(ArgAction::SetTrue).help("Unmute")),
+        )
+        .subcommand(Command::new("battery").about("Show battery state"))
+        .subcommand(
+            Command::new("bluetooth")
+                .about("Get or set Bluetooth power")
+                .arg(Arg::new("on").long("on").action(ArgAction::SetTrue).help("Turn on"))
+                .arg(Arg::new("off").long("off").action(ArgAction::SetTrue).help("Turn off")),
+        )
+        .subcommand(
+            Command::new("wifi")
+                .about("Get or set Wi-Fi power")
+                .arg(Arg::new("on").long("on").action(ArgAction::SetTrue).help("Turn on"))
+                .arg(Arg::new("off").long("off").action(ArgAction::SetTrue).help("Turn off")),
+        )
+        .subcommand(
+            Command::new("lowpower")
+                .about("Get or set low power mode")
+                .arg(Arg::new("on").long("on").action(ArgAction::SetTrue).help("Enable"))
+                .arg(Arg::new("off").long("off").action(ArgAction::SetTrue).help("Disable")),
+        )
+        .subcommand(Command::new("lock").about("Lock the screen"))
 }
 
 fn build_hotspot_command() -> Command {
