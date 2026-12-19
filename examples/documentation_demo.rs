@@ -171,7 +171,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(changelog) = version_manager.get_changelog(&version.version) {
             println!("\nSample Changelog Entry:");
             println!("```");
-            let changelog_preview: Vec<&str> = changelog.to_markdown().lines().take(15).collect();
+            let changelog_markdown = changelog.to_markdown();
+            let changelog_preview: Vec<&str> = changelog_markdown.lines().take(15).collect();
             for line in changelog_preview {
                 println!("{}", line);
             }

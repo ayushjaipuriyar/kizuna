@@ -167,6 +167,14 @@ getrandom = { version = "0.2", features = ["js"] }
 [dev-dependencies]
 tempfile = "3.0"
 
+[[example]]
+name = "viewer_management_demo"
+required-features = ["streaming"]
+
+[[example]]
+name = "streaming_api_demo"
+required-features = ["streaming"]
+
 [features]
 default = ["platform-native", "async-runtime", "core-features", "discovery", "transport", "security", "file-transfer", "browser-support", "clipboard", "cli", "command-execution", "hotspot"]
 

@@ -180,7 +180,7 @@ async fn demo_concurrent_tasks() -> Result<(), Box<dyn std::error::Error>> {
         let handle = instance.spawn_task(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             format!("Concurrent task {} completed", i)
-        });
+        }).await?;
         handles.push(handle);
     }
     
@@ -201,7 +201,7 @@ async fn demo_concurrent_tasks() -> Result<(), Box<dyn std::error::Error>> {
         Duration::from_millis(200),
     ).await?;
     
-    match timeout_result {
+    match timeout_result.await? {
         Ok(result) => println!("✓ Task completed within timeout: {}", result),
         Err(_) => println!("✗ Task timed out"),
     }

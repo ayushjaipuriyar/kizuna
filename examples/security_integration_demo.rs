@@ -1,4 +1,4 @@
-use kizuna::security::{SecuritySystem, SecuritySystemBuilder};
+use kizuna::security::{Security, SecuritySystem, SecuritySystemBuilder};
 use kizuna::security::identity::DeviceIdentity;
 use kizuna::security::policy::{SecurityPolicy, ConnectionType};
 use std::time::Duration;

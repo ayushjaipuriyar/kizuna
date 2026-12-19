@@ -4,9 +4,9 @@
 //! and the unified clipboard monitor interface.
 
 use kizuna::clipboard::{
-    ClipboardContent, TextContent, ClipboardMonitor,
+    Clipboard, ClipboardContent, TextContent,
 };
-use kizuna::clipboard::monitor::UnifiedClipboardMonitor;
+use kizuna::clipboard::monitor::{ClipboardMonitor, UnifiedClipboardMonitor};
 use kizuna::clipboard::platform::UnifiedClipboard;
 use tokio::time::{sleep, Duration};
 
