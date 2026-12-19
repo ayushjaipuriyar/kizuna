@@ -8,6 +8,7 @@ use crate::device_control::{
     platform_controller, BatteryState, DeviceCapability, DeviceController,
 };
 use crate::media_control::{platform_media_controller, MediaController};
+use crate::presence::{PresenceAction, PresenceConfig, PresenceTracker};
 use std::collections::HashMap;
 
 /// Arguments for the device command.
@@ -228,6 +229,75 @@ impl DeviceHandler {
                         );
                     }
                     Ok(report)
+                }
+            }
+            "presence" => {
+                let peer = args
+                    .options
+                    .get("peer")
+                    .cloned()
+                    .ok_or_else(|| CLIError::MissingArgument("peer".to_string()))?;
+                let lost_after = args
+                    .options
+                    .get("lost-after")
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(30);
+                let watch = args.flags.iter().any(|f| f == "watch");
+                let no_lock = args.flags.iter().any(|f| f == "no-lock");
+
+                let mut tracker = PresenceTracker::new(PresenceConfig {
+                    lost_after: std::time::Duration::from_secs(lost_after),
+                    require_seen: true,
+                });
+
+                let mut discovery = crate::discovery::api::DiscoveryBuilder::new()
+                    .timeout(std::time::Duration::from_secs(3))
+                    .strategies(vec![
+                        "mdns".to_string(),
+                        "udp".to_string(),
+                        "tailnet".to_string(),
+                    ])
+                    .build();
+                discovery
+                    .initialize()
+                    .await
+                    .map_err(|e| CLIError::integration(e.to_string()))?;
+
+                eprintln!(
+                    "Watching peer '{}': {} after {}s away (Ctrl-C to stop)...",
+                    peer,
+                    if no_lock { "report" } else { "lock" },
+                    lost_after
+                );
+
+                loop {
+                    let peers = discovery
+                        .discover_once(Some(std::time::Duration::from_secs(2)))
+                        .await
+                        .unwrap_or_default();
+                    let now = std::time::Instant::now();
+                    let present = peers.iter().any(|record| {
+                        record.peer_id == peer || record.peer_id.contains(&peer)
+                    });
+                    tracker.observe(now, present);
+
+                    if let Some(PresenceAction::Lock) = tracker.tick(now) {
+                        if !no_lock {
+                            controller.lock_screen().await.map_err(to_cli_error)?;
+                        }
+                        if !watch {
+                            return Ok(report.row(
+                                "presence",
+                                format!(
+                                    "peer '{}' left; {}",
+                                    peer,
+                                    if no_lock { "detected" } else { "screen locked" }
+                                ),
+                            ));
+                        }
+                    }
+
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                 }
             }
             "lock" => {

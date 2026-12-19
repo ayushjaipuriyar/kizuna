@@ -341,7 +341,13 @@ impl ClapCommandParser {
             if let Ok(Some(set)) = sub_matches.try_get_one::<String>("set") {
                 parsed.options.insert("set".to_string(), set.clone());
             }
-            for flag in ["on", "off", "pause", "resume", "toggle"] {
+            if let Ok(Some(peer)) = sub_matches.try_get_one::<String>("peer") {
+                parsed.options.insert("peer".to_string(), peer.clone());
+            }
+            if let Ok(Some(lost_after)) = sub_matches.try_get_one::<String>("lost-after") {
+                parsed.options.insert("lost-after".to_string(), lost_after.clone());
+            }
+            for flag in ["on", "off", "pause", "resume", "toggle", "watch", "no-lock"] {
                 if let Ok(Some(true)) = sub_matches.try_get_one::<bool>(flag) {
                     parsed.flags.insert(flag.to_string());
                 }
@@ -500,6 +506,14 @@ fn build_device_command() -> Command {
                 .arg(Arg::new("pause").long("pause").action(ArgAction::SetTrue).help("Pause all players"))
                 .arg(Arg::new("resume").long("resume").action(ArgAction::SetTrue).help("Resume paused players"))
                 .arg(Arg::new("toggle").long("toggle").action(ArgAction::SetTrue).help("Toggle play/pause")),
+        )
+        .subcommand(
+            Command::new("presence")
+                .about("Lock the screen when a peer leaves (e.g. your phone walks away)")
+                .arg(Arg::new("peer").long("peer").value_name("PEER").help("Peer ID to watch"))
+                .arg(Arg::new("lost-after").long("lost-after").value_name("SECS").help("Seconds absent before locking (default 30)"))
+                .arg(Arg::new("watch").long("watch").action(ArgAction::SetTrue).help("Keep running after locking"))
+                .arg(Arg::new("no-lock").long("no-lock").action(ArgAction::SetTrue).help("Detect only, do not lock")),
         )
         .subcommand(Command::new("lock").about("Lock the screen"))
 }
