@@ -11,6 +11,7 @@ export 'src/models.dart';
 export 'src/platform_info.dart';
 export 'src/platform_optimizations.dart';
 export 'src/hotspot.dart';
+export 'src/companion.dart';
 
 /// Version information
 const String kizunaVersion = '0.1.0';
